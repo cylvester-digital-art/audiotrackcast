@@ -1,0 +1,89 @@
+name: Plugin
+
+# Builds the VST3 (macOS and Windows) and the Audio Unit (macOS, universal:
+# Apple Silicon + Intel).
+# Pushing a tag like v0.2.0 also publishes both as a GitHub Release.
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+    paths: ["plugin/**", "relay/public/**", ".github/workflows/plugin.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-14
+            platform: macOS
+            targets: AudioTrackCast_VST3 AudioTrackCast_AU AudioTrackCastCli
+          - os: windows-2022
+            platform: Windows
+            targets: AudioTrackCast_VST3 AudioTrackCastCli
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure
+        run: cmake -S plugin -B plugin/build -DCMAKE_BUILD_TYPE=Release -DAUDIOTRACKCAST_COPY_AFTER_BUILD=OFF
+
+      - name: Build
+        run: cmake --build plugin/build --config Release --target ${{ matrix.targets }} --parallel 4
+
+      - name: Self-test
+        shell: bash
+        run: |
+          cli=$(find plugin/build/AudioTrackCastCli_artefacts -type f \( -iname 'AudioTrackCastCli' -o -iname 'AudioTrackCastCli.exe' -o -iname 'audiotrackcast-cli' -o -iname 'audiotrackcast-cli.exe' \) | head -1)
+          echo "Running $cli"
+          "$cli" --selftest
+
+      - name: Package
+        shell: bash
+        run: |
+          name="AudioTrackCast-${GITHUB_REF_NAME//\//-}-${{ matrix.platform }}"
+          mkdir -p "dist/$name"
+          vst=$(find plugin/build/AudioTrackCast_artefacts -type d -name 'AudioTrackCast.vst3' -prune | head -1)
+          cp -R "$vst" "dist/$name/"
+          if [ "${{ runner.os }}" = "macOS" ]; then
+            au=$(find plugin/build/AudioTrackCast_artefacts -type d -name 'AudioTrackCast.component' -prune | head -1)
+            cp -R "$au" "dist/$name/"
+          fi
+          cp LICENSE THIRD_PARTY_NOTICES.md "dist/$name/"
+          cp plugin/LICENSE "dist/$name/LICENSE-plugin-AGPL-3.0.txt"
+          cp docs/installing.md "dist/$name/INSTALL.md"
+          cd dist
+          if [ "${{ runner.os }}" = "macOS" ]; then
+            ditto -c -k --keepParent "$name" "$name.zip"
+          else
+            7z a -tzip "$name.zip" "$name" > /dev/null
+          fi
+          echo "PACKAGE=dist/$name.zip" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AudioTrackCast-${{ matrix.platform }}
+          path: ${{ env.PACKAGE }}
+          if-no-files-found: error
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/*.zip --repo "$GITHUB_REPOSITORY" --title "AudioTrackCast $GITHUB_REF_NAME" --generate-notes

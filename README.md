@@ -1,0 +1,114 @@
+# AudioTrackCast
+
+Stream the audio of a DAW track to smartphones, live. Put the AudioTrackCast plugin
+(VST3 or Audio Unit) on a track, show the QR code, and listeners hear that track in their phone's
+browser. No app needed.
+
+Audio goes **peer to peer** (WebRTC) from the plugin straight to each phone,
+in one of two modes:
+
+- **Local network:** phones on the same Wi-Fi as the computer connect to the
+  plugin directly. Nothing to set up, no internet needed:
+  [docs/local-network.md](docs/local-network.md).
+- **Internet:** phones anywhere. A small Cloudflare Worker, the *relay*, only
+  introduces the two sides. It never carries audio, so running one costs
+  nothing on Cloudflare's free plan.
+
+```text
+DAW track ─► AudioTrackCast plugin ──signaling only──► relay (Cloudflare Worker) ◄── phone browser
+                    │                                                             ▲
+                    └───────────── direct WebRTC audio (Opus, stereo) ────────────┘
+```
+
+- One plugin instance = one link = one QR code. The link is saved with your
+  DAW project, so printed QR codes keep working.
+- Latency is typically 80–200 ms.
+- Made for one to tens of listeners per stream. The plugin uploads one stream
+  per phone, about 130 kbit/s each at the default quality.
+- VST3 for macOS (Apple Silicon and Intel) and Windows, Audio Unit for macOS
+  (Logic Pro, GarageBand).
+
+## How do you want to use it?
+
+### Just listen
+Scan the QR code someone shows you and tap **Play**.
+
+### Stream to phones in the same room
+1. Install the plugin: [docs/installing.md](docs/installing.md).
+2. Insert it on a track. It starts in **Local network** mode and shows a QR
+   code right away. Phones on the same Wi-Fi scan it. Details and
+   troubleshooting: [docs/local-network.md](docs/local-network.md).
+
+### Use the plugin with someone else's relay
+1. Download the plugin from [Releases](../../releases) and install it:
+   [docs/installing.md](docs/installing.md).
+2. Paste the **connect code** the relay owner sent you into the plugin's
+   **Relay** field. It fills in the address and your password.
+
+### Host your own relay
+1. Deploy the relay to your own Cloudflare account (free). Either click
+
+   [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/OWNER/audiotrackcast/tree/main/relay)
+
+   or use the command line. Both are covered in
+   [docs/self-hosting.md](docs/self-hosting.md).
+2. Install the plugin ([docs/installing.md](docs/installing.md)) and enter
+   your relay address and password.
+3. Optionally give other people access, each with their own revocable
+   password: [docs/shared-relay.md](docs/shared-relay.md).
+
+> **Forking?** Replace `OWNER/audiotrackcast` in the button link above with your
+> repository's path.
+
+### Build from source
+[docs/building.md](docs/building.md)
+
+## Using the plugin
+
+1. Insert **AudioTrackCast** on a track. Audio passes through unchanged.
+2. Choose the **Mode**. For **Local network** there is nothing else to set.
+   For **Internet**, enter the relay address (or a connect code).
+3. When the status shows **Ready**, listeners can scan the QR code (or you
+   send them the link with **Copy link**).
+4. The status line shows how many phones are listening.
+
+| Control | What it does |
+|---|---|
+| Mode | **Local network** (same Wi-Fi) or **Internet** (through a relay) |
+| Network, Port | Local mode only; see [docs/local-network.md](docs/local-network.md) |
+| Relay, Password | Internet mode only |
+| Transmit | Starts and stops streaming (can be automated) |
+| Bitrate | 64–256 kbps; 128 is plenty for most music |
+| New link | Gives this track a new link; old QR codes stop working |
+
+Duplicated a track? Both copies share one link until you click **New link** on
+one of them. The plugin tells you when that happens.
+
+## Good to know
+
+- **Local mode needs one network.** Guest Wi-Fi often blocks devices from
+  reaching each other, and the computer's firewall must allow your DAW
+  ([docs/local-network.md](docs/local-network.md#when-phones-cant-connect)).
+- **Some phones can't connect directly in Internet mode.** Strict mobile networks (carrier-grade
+  NAT) and firewalls can block peer-to-peer connections; the phone page says
+  so. Wi-Fi usually works. A relay owner can add a TURN server as a fallback
+  ([docs/self-hosting.md](docs/self-hosting.md#optional-turn-fallback)).
+- **Screen lock:** phones may pause playback when the screen locks or the
+  browser goes to the background, especially on iOS. In Internet mode the page
+  keeps the screen on while playing.
+- The relay password is saved in your DAW project file.
+- Builds are **not code-signed**. macOS asks for a one-time confirmation
+  ([docs/installing.md](docs/installing.md)).
+
+## Repository
+
+| Folder | What | Licence |
+|---|---|---|
+| `plugin/` | JUCE plugin (VST3, AU) with the Local mode web server, CLI test sender, snapshot tool | AGPL-3.0-or-later |
+| `relay/` | Cloudflare Worker (signaling) and the listener page (also built into the plugin) | MIT |
+| `docs/` | Guides and [protocol](docs/protocol.md) | MIT |
+
+See [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Contributions are welcome. Open an issue or a pull request.
+
+AudioTrackCast is provided free of charge and without warranty.

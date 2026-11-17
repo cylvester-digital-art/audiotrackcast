@@ -1,0 +1,86 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#pragma once
+
+#include "core/NetworkAddresses.h"
+#include "core/StreamEngine.h"
+
+#include <juce_audio_processors/juce_audio_processors.h>
+
+// Pass-through effect: audio is left untouched; a copy is streamed to phones.
+class AudioTrackCastProcessor : public juce::AudioProcessor,
+                                private juce::Timer
+{
+public:
+    AudioTrackCastProcessor();
+    ~AudioTrackCastProcessor() override;
+
+    void prepareToPlay (double sampleRate, int samplesPerBlock) override;
+    void releaseResources() override {}
+    bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
+    void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    using AudioProcessor::processBlock;
+
+    juce::AudioProcessorEditor* createEditor() override;
+    bool hasEditor() const override { return true; }
+
+    const juce::String getName() const override { return "AudioTrackCast"; }
+    bool acceptsMidi() const override { return false; }
+    bool producesMidi() const override { return false; }
+    bool isMidiEffect() const override { return false; }
+    double getTailLengthSeconds() const override { return 0.0; }
+
+    int getNumPrograms() override { return 1; }
+    int getCurrentProgram() override { return 0; }
+    void setCurrentProgram (int) override {}
+    const juce::String getProgramName (int) override { return {}; }
+    void changeProgramName (int, const juce::String&) override {}
+
+    void getStateInformation (juce::MemoryBlock& destData) override;
+    void setStateInformation (const void* data, int sizeInBytes) override;
+
+    // For the editor (message thread).
+    juce::AudioProcessorValueTreeState& getParameters() { return parameters; }
+    juce::String getListenUrl() const;
+
+    // Local mode: phones on this computer's network connect to the plugin
+    // directly. Internet mode: phones connect through the relay.
+    bool isLocalMode() const { return localMode; }
+    void setLocalMode (bool shouldBeLocal);
+    int getLocalPort() const { return localPort; }
+    void setLocalPort (int port);
+    juce::String getLocalAddress() const { return localAddress; } // empty = automatic
+    void setLocalAddress (const juce::String& address);
+    const std::vector<audiotrackcast::LanAddress>& getLanAddresses() const { return lanAddresses; }
+    juce::String getEffectiveAddress() const; // the address the link uses
+
+    juce::String getServer() const { return server; }
+    juce::String getPassword() const { return password; }
+    void setServer (const juce::String& newServer);
+    void setPassword (const juce::String& newPassword);
+    void createNewLink();
+    audiotrackcast::Broadcaster::Status getStatus() const { return engine.getStatus(); }
+    float getInputLevel() const { return engine.getInputLevel(); }
+
+    static const juce::StringArray bitrateChoices;
+
+private:
+    void timerCallback() override;
+    void applyConfig();
+    static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
+
+    juce::AudioProcessorValueTreeState parameters;
+    audiotrackcast::StreamEngine engine;
+
+    // Saved with the DAW project, so the link (and its QR code) stays the same.
+    juce::String key;
+    juce::String server;
+    juce::String password;
+    bool localMode = true;
+    int localPort = 47800;
+    juce::String localAddress;
+
+    std::vector<audiotrackcast::LanAddress> lanAddresses;
+    int ticksUntilAddressRefresh = 0;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AudioTrackCastProcessor)
+};

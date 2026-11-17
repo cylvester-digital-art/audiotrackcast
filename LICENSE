@@ -1,0 +1,20 @@
+AudioTrackCast is licensed in two parts:
+
+  plugin/   GNU Affero General Public License v3.0 or later (AGPL-3.0-or-later)
+            Full text: plugin/LICENSE
+            The plugin is built on the JUCE framework, which is available as
+            open source under the AGPLv3.
+
+  relay/    MIT License
+            Full text: relay/LICENSE
+            The Cloudflare Worker and the listener web page.
+
+Everything else in this repository (documentation, workflows) is under the
+MIT License unless a file says otherwise.
+
+Copyright (c) 2026 the AudioTrackCast contributors
+
+Third-party components and their licences are listed in THIRD_PARTY_NOTICES.md.
+
+This software is provided free of charge and without warranty. Use it at your
+own risk.

@@ -1,0 +1,6 @@
+# Secrets for your relay. The Cloudflare deploy button asks for these.
+# Locally, copy this file to .dev.vars (git-ignored) for `npm run dev`.
+
+# Password plugins need to publish. Listeners never need it.
+# Leave empty only for local testing: then anyone can publish.
+PUBLISH_PASSWORD=
