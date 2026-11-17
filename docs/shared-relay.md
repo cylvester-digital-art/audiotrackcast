@@ -4,8 +4,11 @@ Other people can use the plugin with your relay instead of deploying their own.
 Give each person **their own password**, so you can revoke one without
 affecting anyone else.
 
-Run these from the `relay/` folder of the project you deployed from (after
-`npx wrangler login`).
+Run these on your computer, with [Node.js 24](https://nodejs.org), from the
+`relay/` folder of this project (or from the repository the Deploy button
+created for you), after `npm install` and `npx wrangler login`. If you gave
+your Worker a different name when deploying, set the same `"name"` in
+`wrangler.jsonc` first; the commands use it to find your Worker.
 
 ## Add a person
 

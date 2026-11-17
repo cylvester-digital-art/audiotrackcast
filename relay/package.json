@@ -20,5 +20,12 @@
   "devDependencies": {
     "wrangler": "^4.0.0"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "cloudflare": {
+    "bindings": {
+      "PUBLISH_PASSWORD": {
+        "description": "Password the AudioTrackCast plugin needs to publish a stream. Listeners never need it. Choose a long random one, e.g. from `openssl rand -hex 16`. Without a password, anyone who finds your relay can publish on it."
+      }
+    }
+  }
 }

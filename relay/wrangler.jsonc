@@ -1,7 +1,8 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   // Worker name: becomes https://<name>.<your-subdomain>.workers.dev.
-  // Change it to your own unique name before the first deployment.
+  // It only has to be unique within your own Cloudflare account. Keep no
+  // account_id or routes here, so anyone can deploy this to their account.
   "name": "audiotrackcast-relay",
   "main": "src/index.js",
   "compatibility_date": "2026-06-08",

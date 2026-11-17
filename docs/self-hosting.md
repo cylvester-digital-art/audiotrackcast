@@ -8,15 +8,21 @@ You need a free [Cloudflare account](https://dash.cloudflare.com/sign-up).
 
 ## Option A: Deploy button
 
-1. Click **Deploy to Cloudflare** in the README. Cloudflare copies the `relay/`
-   folder into a new repository in your GitHub account and deploys it to your
-   Cloudflare account.
-2. When asked for `PUBLISH_PASSWORD`, enter a password. Plugins need it to
-   publish; listeners never do.
-3. When it is done, your relay address is shown, e.g.
+1. Click **Deploy to Cloudflare** in the README and sign in to Cloudflare.
+2. Connect GitHub or GitLab. Cloudflare copies the `relay/` folder into a new
+   repository in your account and deploys it to your Cloudflare account. You
+   can keep the suggested Worker name or choose another one.
+3. When asked for `PUBLISH_PASSWORD`, enter a password. Plugins need it to
+   publish; listeners never do. Use a long random one, e.g. from
+   `openssl rand -hex 16`.
+4. Leave the build and deploy commands as suggested.
+5. When it is done, your relay address is shown, e.g.
    `https://audiotrackcast-relay.<your-subdomain>.workers.dev`.
 
-Updates: changes pushed to that new repository deploy automatically.
+Updates: the new repository is your own copy and does not receive updates
+from this project. To update, copy the newer `relay/` folder over your
+repository's files and push; every push deploys again. Your password and
+other settings are kept.
 
 ## Option B: Command line
 
