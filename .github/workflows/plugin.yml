@@ -3,11 +3,16 @@ name: Plugin
 # Builds the VST3 (macOS and Windows) and the Audio Unit (macOS, universal:
 # Apple Silicon + Intel).
 # Pushing a tag like v0.2.0 also publishes both as a GitHub Release.
+# The prebuilt plug-ins in builds/ are refreshed from these runs; see
+# docs/releasing.md.
 
 on:
   push:
     branches: [main]
     tags: ["v*"]
+    # Only when the plugin can change. (Tags always run: path filters do not
+    # apply to tag pushes.)
+    paths: ["plugin/**", "relay/public/**", ".github/workflows/plugin.yml"]
   pull_request:
     paths: ["plugin/**", "relay/public/**", ".github/workflows/plugin.yml"]
   workflow_dispatch:

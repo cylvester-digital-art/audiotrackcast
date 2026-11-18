@@ -12,6 +12,16 @@ project(AudioTrackCast VERSION 0.1.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+# Keep the build machine's folder paths (which contain the user name) out of
+# the binaries. They would otherwise end up there through __FILE__ in log and
+# assert messages of the plugin and its dependencies.
+if(NOT MSVC)
+    get_filename_component(AUDIOTRACKCAST_REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
+    add_compile_options(
+        "-ffile-prefix-map=${CMAKE_BINARY_DIR}=build"
+        "-ffile-prefix-map=${AUDIOTRACKCAST_REPO_ROOT}=audiotrackcast")
+endif()
+
 # Relay address pre-filled in new plugin instances (empty for public builds;
 # users enter it in the plugin). Example:
 #   cmake -B build -DAUDIOTRACKCAST_DEFAULT_SERVER=https://audiotrackcast-relay.you.workers.dev

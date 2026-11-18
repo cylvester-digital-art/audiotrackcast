@@ -1,0 +1,5 @@
+# Prebuilt plug-ins: store byte for byte (no line-ending conversion, no diffs).
+builds/** binary
+builds/**/*.md text eol=lf
+builds/**/*.txt text eol=lf
+*.sh text eol=lf

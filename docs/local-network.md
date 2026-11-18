@@ -57,7 +57,7 @@ its own link.
 | | Local network | Internet |
 |---|---|---|
 | Phones | Same Wi-Fi as the computer | Anywhere |
-| Setup | None | A relay ([self-hosting.md](self-hosting.md) or someone else's) |
+| Setup | None | A relay ([deploy-cloudflare.md](deploy-cloudflare.md) or someone else's) |
 | Internet needed | No | Yes |
 | Link | `http://<computer>:<port>/l/<id>` | `https://<relay>/l/<id>` |
 | Keeps phone screen on | No (browsers only allow that on `https` pages) | Yes |

@@ -1,33 +1,59 @@
 # Installing the AudioTrackCast plugin
 
-Download the zip for your system from the project's Releases page and unzip
-it. The macOS zip contains `AudioTrackCast.vst3` and `AudioTrackCast.component` (Audio
-Unit); the Windows zip contains `AudioTrackCast.vst3`.
+Ready-to-use plug-ins are in this repository's [`builds/`](../builds/) folder.
+Nothing has to be compiled.
 
-## macOS (Apple Silicon and Intel)
+| System | Files | Formats |
+|---|---|---|
+| macOS 11 or newer (Apple Silicon and Intel) | `builds/macOS/AudioTrackCast.vst3`, `builds/macOS/AudioTrackCast.component` | VST3, Audio Unit |
+| Windows 10 or 11 (64-bit) | `builds/Windows/AudioTrackCast.vst3` | VST3 |
+
+[`builds/README.md`](../builds/README.md) lists which version they are.
+
+## 1. Get the files
+
+Either:
+
+- On the repository's GitHub page, click **Code → Download ZIP** and unzip it,
+  or
+- `git clone` the repository.
+
+Then open the `builds` folder for your system.
+
+Later releases will also be published as separate zips on the repository's
+**Releases** page; they contain the same plug-ins.
+
+## 2. Install
+
+### macOS
 
 1. Copy what your DAW needs (both is fine):
    - `AudioTrackCast.vst3` to `~/Library/Audio/Plug-Ins/VST3/`
    - `AudioTrackCast.component` to `~/Library/Audio/Plug-Ins/Components/`
      (Logic Pro, GarageBand, MainStage)
 
-   In Finder: **Go → Go to Folder…** and paste the path.
-2. The plugin is not code-signed, so macOS blocks it at first. Allow it once by
-   running this in Terminal:
+   In Finder: **Go → Go to Folder…**, paste the path, and drag the file in.
+   Create the folder if it does not exist.
+2. The plug-ins are not code-signed with an Apple developer certificate. If
+   you downloaded them with a browser (Download ZIP), macOS blocks them until
+   you allow them once. Run this in **Terminal**:
 
    ```bash
    xattr -dr com.apple.quarantine ~/Library/Audio/Plug-Ins/VST3/AudioTrackCast.vst3 ~/Library/Audio/Plug-Ins/Components/AudioTrackCast.component
    ```
 
+   (Not needed after `git clone`. Running it anyway does no harm.)
 3. Restart your DAW or rescan plug-ins.
 
-## Windows
+### Windows
 
-1. Copy the `AudioTrackCast.vst3` folder to `C:\Program Files\Common Files\VST3\`.
+1. Copy the whole `AudioTrackCast.vst3` folder to
+   `C:\Program Files\Common Files\VST3\` (Windows asks for administrator
+   permission).
 2. Restart your DAW or rescan plug-ins.
 
-If Windows shows a SmartScreen warning for the downloaded zip, choose
-**More info → Run anyway** / **Keep**. The plugin is not code-signed.
+The plug-in is not code-signed. If Windows warns about it, choose
+**More info → Run anyway** or **Keep**.
 
 ## DAW notes
 
@@ -39,15 +65,20 @@ If Windows shows a SmartScreen warning for the downloaded zip, choose
 - **Logic Pro / GarageBand / MainStage:** use the Audio Unit. If AudioTrackCast
   doesn't show up, restart the Mac once (or run
   `killall -9 AudioComponentRegistrar`) and check Logic's Plug-in Manager.
-  Insert it as an Audio FX on the track.
+  Insert it as an Audio FX on the track; it is listed under **CYLVESTER**.
 
 ## First use
 
-Insert **AudioTrackCast** on a track. It starts in **Local network** mode: phones
-on the same Wi-Fi scan the QR code. When your system asks whether your DAW may
-use the local network or accept incoming connections, allow it
+Insert **AudioTrackCast** on a track. It starts in **Local network** mode:
+phones on the same Wi-Fi scan the QR code. When your system asks whether your
+DAW may use the local network or accept incoming connections, allow it
 ([local-network.md](local-network.md#first-use-allow-network-access)).
 
 For phones anywhere, switch **Mode** to **Internet** and paste your relay
-address or connect code into the **Relay** field. See the main README for the
-rest.
+address or connect code into the **Relay** field. You need a relay for that:
+your own ([deploy-cloudflare.md](deploy-cloudflare.md)) or someone else's.
+
+## Uninstall
+
+Delete `AudioTrackCast.vst3` and `AudioTrackCast.component` from the folders
+above.

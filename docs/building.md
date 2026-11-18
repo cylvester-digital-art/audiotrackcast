@@ -1,5 +1,9 @@
 # Building from source
 
+Only needed to change the code. To use AudioTrackCast, install the ready-made
+plug-ins from `builds/` ([installing.md](installing.md)) and deploy the relay
+without building anything ([deploy-cloudflare.md](deploy-cloudflare.md)).
+
 ## Plugin
 
 Requirements:
@@ -77,20 +81,12 @@ npm run check
 
 `check` bundles the Worker without deploying it.
 
-## Releases
+## Releases and prebuilt plug-ins
 
 GitHub Actions (`.github/workflows/plugin.yml`) builds macOS (universal) and
-Windows on every push to `main`. Pushing a tag publishes a release:
-
-```bash
-git tag v0.2.0
-git push origin v0.2.0
-```
-
-When the signaling protocol changes incompatibly, bump `protocolVersion` in
-`plugin/src/core/StreamKey.h` and `PROTOCOL_VERSION` (and, if old plugins can
-no longer work, `MIN_PLUGIN_PROTOCOL`) in `relay/src/protocol.js`. See
-[protocol.md](protocol.md#versioning).
+Windows and runs the self-test when plugin code changes. Refreshing the
+prebuilt plug-ins in `builds/`, versioning and publishing releases:
+[releasing.md](releasing.md).
 
 ## Code layout
 

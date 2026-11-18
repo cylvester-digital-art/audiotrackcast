@@ -34,34 +34,34 @@ DAW track ─► AudioTrackCast plugin ──signaling only──► relay (Clou
 Scan the QR code someone shows you and tap **Play**.
 
 ### Stream to phones in the same room
-1. Install the plugin: [docs/installing.md](docs/installing.md).
+1. Install the plugin: copy the ready-made files from [`builds/`](builds/)
+   into your plug-in folders ([docs/installing.md](docs/installing.md)).
 2. Insert it on a track. It starts in **Local network** mode and shows a QR
    code right away. Phones on the same Wi-Fi scan it. Details and
    troubleshooting: [docs/local-network.md](docs/local-network.md).
 
 ### Use the plugin with someone else's relay
-1. Download the plugin from [Releases](../../releases) and install it:
-   [docs/installing.md](docs/installing.md).
+1. Install the plugin: [docs/installing.md](docs/installing.md).
 2. Paste the **connect code** the relay owner sent you into the plugin's
    **Relay** field. It fills in the address and your password.
 
 ### Host your own relay
 1. Deploy the relay to your own Cloudflare account (free). Either click
 
-   [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/OWNER/audiotrackcast/tree/main/relay)
+   [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/tob-har/audiotrackcast/tree/main/relay)
 
-   or use the command line. Both are covered in
-   [docs/self-hosting.md](docs/self-hosting.md).
+   or use the command line. Both need no build step and are covered in
+   [docs/deploy-cloudflare.md](docs/deploy-cloudflare.md).
 2. Install the plugin ([docs/installing.md](docs/installing.md)) and enter
    your relay address and password.
 3. Optionally give other people access, each with their own revocable
    password: [docs/shared-relay.md](docs/shared-relay.md).
 
-> **Forking?** Replace `OWNER/audiotrackcast` in the button link above with your
-> repository's path.
+> **Forking?** Replace `tob-har/audiotrackcast` in the button link above with
+> your repository's path.
 
 ### Build from source
-[docs/building.md](docs/building.md)
+Only needed to change the code: [docs/building.md](docs/building.md).
 
 ## Using the plugin
 
@@ -92,7 +92,7 @@ one of them. The plugin tells you when that happens.
 - **Some phones can't connect directly in Internet mode.** Strict mobile networks (carrier-grade
   NAT) and firewalls can block peer-to-peer connections; the phone page says
   so. Wi-Fi usually works. A relay owner can add a TURN server as a fallback
-  ([docs/self-hosting.md](docs/self-hosting.md#optional-turn-fallback)).
+  ([docs/deploy-cloudflare.md](docs/deploy-cloudflare.md#optional-turn-fallback)).
 - **Screen lock:** phones may pause playback when the screen locks or the
   browser goes to the background, especially on iOS. In Internet mode the page
   keeps the screen on while playing.
@@ -100,15 +100,31 @@ one of them. The plugin tells you when that happens.
 - Builds are **not code-signed**. macOS asks for a one-time confirmation
   ([docs/installing.md](docs/installing.md)).
 
+## Documentation
+
+| Guide | |
+|---|---|
+| [installing.md](docs/installing.md) | Install the plugin (macOS, Windows), DAW notes |
+| [local-network.md](docs/local-network.md) | Local network mode, firewall prompts, troubleshooting |
+| [deploy-cloudflare.md](docs/deploy-cloudflare.md) | Deploy your own relay to Cloudflare |
+| [shared-relay.md](docs/shared-relay.md) | Give other people access to your relay |
+| [building.md](docs/building.md) | Build from source, dev tools |
+| [releasing.md](docs/releasing.md) | Refresh `builds/`, versions, releases |
+| [protocol.md](docs/protocol.md) | How plugin, relay and phones talk to each other |
+| [CHANGELOG.md](CHANGELOG.md) | Changes per version |
+
 ## Repository
 
 | Folder | What | Licence |
 |---|---|---|
+| `builds/` | Ready-to-use plug-ins for macOS and Windows | AGPL-3.0-or-later |
 | `plugin/` | JUCE plugin (VST3, AU) with the Local mode web server, CLI test sender, snapshot tool | AGPL-3.0-or-later |
 | `relay/` | Cloudflare Worker (signaling) and the listener page (also built into the plugin) | MIT |
 | `docs/` | Guides and [protocol](docs/protocol.md) | MIT |
+| `scripts/` | Refresh the builds in `builds/` | MIT |
 
 See [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
-Contributions are welcome. Open an issue or a pull request.
+Contributions are welcome: [CONTRIBUTING.md](CONTRIBUTING.md). Security
+issues: [SECURITY.md](SECURITY.md).
 
 AudioTrackCast is provided free of charge and without warranty.
