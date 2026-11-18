@@ -81,6 +81,9 @@ jobs:
           name: AudioTrackCast-${{ matrix.platform }}
           path: ${{ env.PACKAGE }}
           if-no-files-found: error
+          # Fetched into builds/ (scripts/fetch-builds.sh) or attached to a
+          # release soon after; keep storage use low.
+          retention-days: 14
 
   release:
     needs: build
