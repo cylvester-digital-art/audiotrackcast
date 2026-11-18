@@ -4,6 +4,8 @@
 #include "OpusStreamEncoder.h"
 #include "StreamKey.h"
 
+#include <chrono>
+
 namespace audiotrackcast
 {
 namespace

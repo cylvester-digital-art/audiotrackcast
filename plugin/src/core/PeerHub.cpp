@@ -6,6 +6,7 @@
 #include <rtc/rtc.hpp>
 
 #include <atomic>
+#include <chrono>
 #include <future>
 #include <map>
 #include <mutex>
@@ -257,7 +258,7 @@ void PeerHub::addPeer (uint64_t epoch, const std::string& id, const juce::var& i
                                                                        { "mid", json::fromUtf8 (candidate.mid()) } }) } }));
         });
     }
-    catch (const std::exception& e)
+    catch ([[maybe_unused]] const std::exception& e) // only logged in debug builds
     {
         DBG ("AudioTrackCast: could not create peer: " << e.what());
         closePeer (peer);
@@ -271,7 +272,7 @@ void PeerHub::addPeer (uint64_t epoch, const std::string& id, const juce::var& i
     {
         peer->pc->setLocalDescription(); // creates the offer → onLocalDescription
     }
-    catch (const std::exception& e)
+    catch ([[maybe_unused]] const std::exception& e) // only logged in debug builds
     {
         DBG ("AudioTrackCast: could not create offer: " << e.what());
         impl->remove (id, peer);
@@ -300,7 +301,7 @@ std::string PeerHub::addPeerWithOffer (uint64_t epoch, const std::string& id, in
                 gathered->set_value();
         });
     }
-    catch (const std::exception& e)
+    catch ([[maybe_unused]] const std::exception& e) // only logged in debug builds
     {
         DBG ("AudioTrackCast: could not create peer: " << e.what());
         closePeer (peer);
@@ -318,7 +319,7 @@ std::string PeerHub::addPeerWithOffer (uint64_t epoch, const std::string& id, in
         if (const auto description = peer->pc->localDescription())
             return std::string (*description);
     }
-    catch (const std::exception& e)
+    catch ([[maybe_unused]] const std::exception& e) // only logged in debug builds
     {
         DBG ("AudioTrackCast: could not create offer: " << e.what());
     }
@@ -346,7 +347,7 @@ void PeerHub::applySignal (const std::string& id, const juce::var& data)
                 peer->pc->addRemoteCandidate (rtc::Candidate (text, candidate["mid"].toString().toStdString()));
         }
     }
-    catch (const std::exception& e)
+    catch ([[maybe_unused]] const std::exception& e) // only logged in debug builds
     {
         DBG ("AudioTrackCast: bad signal from listener: " << e.what());
     }
@@ -363,7 +364,7 @@ bool PeerHub::applyAnswer (const std::string& id, const std::string& sdp)
         peer->pc->setRemoteDescription (rtc::Description (sdp, "answer"));
         return true;
     }
-    catch (const std::exception& e)
+    catch ([[maybe_unused]] const std::exception& e) // only logged in debug builds
     {
         DBG ("AudioTrackCast: bad answer from listener: " << e.what());
         impl->remove (id, peer);

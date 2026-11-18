@@ -11,6 +11,7 @@
 #include "WebAssets.h"
 
 #include <atomic>
+#include <chrono>
 #include <map>
 #include <mutex>
 #include <random>
