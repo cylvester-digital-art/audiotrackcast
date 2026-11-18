@@ -17,12 +17,9 @@ installation guide for the one-time confirmation on macOS).
 
 ## For maintainers
 
-The plug-ins here are rebuilt after changes to the plugin, not on every
-commit. How: [docs/releasing.md](../docs/releasing.md).
-
-- `scripts/build-macos.sh` builds and checks the macOS plug-ins and copies them
-  into `macOS/`.
-- `scripts/fetch-windows-build.sh` downloads the Windows VST3 that GitHub
-  Actions built and copies it into `Windows/`.
+The plug-ins here are refreshed after changes to the plugin, not on every
+commit: `scripts/fetch-builds.sh` copies in what GitHub Actions built for
+both platforms from one source commit. How:
+[docs/releasing.md](../docs/releasing.md).
 
 Do not edit files inside the bundles by hand; that breaks their signature.

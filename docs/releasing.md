@@ -28,26 +28,20 @@ built into the plugin for Local mode). Changes to docs or the relay Worker
 alone need no new plug-in builds.
 
 1. **Commit and push the source change.** GitHub Actions (workflow *Plugin*)
-   builds macOS and Windows and runs the self-test on both.
-2. **macOS**, on a Mac:
+   builds macOS (universal) and Windows and runs the self-test on both.
+2. When the run is green, on a Mac with the [GitHub CLI](https://cli.github.com)
+   logged in:
 
    ```bash
-   scripts/build-macos.sh
+   scripts/fetch-builds.sh
    ```
 
-   It builds the universal VST3 and Audio Unit, runs the self-test, checks
-   that both are universal, correctly signed (ad hoc), and free of local
-   folder paths, copies them to `builds/macOS/` and writes `BUILD-INFO.txt`.
-   Check the Audio Unit with `auval -v aufx Atc1 Cylv` (no audio is played).
-3. **Windows**, once the workflow run for your commit is green:
-
-   ```bash
-   scripts/fetch-windows-build.sh
-   ```
-
-   It downloads the Windows VST3 from that run into `builds/Windows/`.
-4. Try the plug-ins in a DAW.
-5. Commit the builds on their own:
+   It downloads both platforms from that run, checks that the macOS plug-ins
+   are universal, signs them ad hoc, checks that no personal folder paths are
+   inside, copies everything into `builds/` and writes `BUILD-INFO.txt`.
+3. Install the macOS plug-ins from `builds/` and try them in a DAW. Check the
+   Audio Unit with `auval -v aufx Atc1 Cylv` (no audio is played).
+4. Commit the builds on their own:
 
    ```bash
    git add builds
@@ -55,8 +49,10 @@ alone need no new plug-in builds.
    git push
    ```
 
-Both platforms should come from the same source commit; `BUILD-INFO.txt`
-shows which one.
+Builds are taken from GitHub Actions, not from your own computer, so that
+both platforms come from the same source commit (see `BUILD-INFO.txt`) and no
+local folder paths, which contain your user name, end up in the binaries.
+Local builds ([building.md](building.md)) are for testing.
 
 Each refresh adds roughly 15 MB (compressed) to the repository's history.
 That is fine during development. Once releases are published regularly,

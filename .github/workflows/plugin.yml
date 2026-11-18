@@ -59,6 +59,11 @@ jobs:
           if [ "${{ runner.os }}" = "macOS" ]; then
             au=$(find plugin/build/AudioTrackCast_artefacts -type d -name 'AudioTrackCast.component' -prune | head -1)
             cp -R "$au" "dist/$name/"
+            # Seal each bundle with an ad-hoc signature (no developer certificate).
+            for bundle in "dist/$name/AudioTrackCast.vst3" "dist/$name/AudioTrackCast.component"; do
+              codesign --force --sign - --timestamp=none "$bundle"
+              codesign --verify --strict "$bundle"
+            done
           fi
           cp LICENSE THIRD_PARTY_NOTICES.md "dist/$name/"
           cp plugin/LICENSE "dist/$name/LICENSE-plugin-AGPL-3.0.txt"

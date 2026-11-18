@@ -13,8 +13,9 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 # Keep the build machine's folder paths (which contain the user name) out of
-# the binaries. They would otherwise end up there through __FILE__ in log and
-# assert messages of the plugin and its dependencies.
+# the binaries, where they would end up through __FILE__ in log and assert
+# messages. (Older compilers still keep some in function names; the published
+# builds in builds/ therefore come from GitHub Actions.)
 if(NOT MSVC)
     get_filename_component(AUDIOTRACKCAST_REPO_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
     add_compile_options(
