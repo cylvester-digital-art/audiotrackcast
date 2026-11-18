@@ -1,0 +1,48 @@
+{
+  "Name": "AudioTrackCast",
+  "Version": "0.1.0",
+  "Factory Info": {
+    "Vendor": "CYLVESTER",
+    "URL": "",
+    "E-Mail": "",
+    "Flags": {
+      "Unicode": true,
+      "Classes Discardable": false,
+      "Component Non Discardable": false,
+    },
+  },
+  "Classes": [
+    {
+      "CID": "ABCDEF019182FAEB43796C7641746331",
+      "Category": "Audio Module Class",
+      "Name": "AudioTrackCast",
+      "Vendor": "CYLVESTER",
+      "Version": "0.1.0",
+      "SDKVersion": "VST 3.8.0",
+      "Sub Categories": [
+        "Fx",
+        "Network",
+      ],
+      "Class Flags": 0,
+      "Cardinality": 2147483647,
+      "Snapshots": [
+      ],
+    },
+    {
+      "CID": "ABCDEF011234ABCD43796C7641746331",
+      "Category": "Component Controller Class",
+      "Name": "AudioTrackCast",
+      "Vendor": "CYLVESTER",
+      "Version": "0.1.0",
+      "SDKVersion": "VST 3.8.0",
+      "Sub Categories": [
+        "Fx",
+        "Network",
+      ],
+      "Class Flags": 0,
+      "Cardinality": 2147483647,
+      "Snapshots": [
+      ],
+    },
+  ],
+}
