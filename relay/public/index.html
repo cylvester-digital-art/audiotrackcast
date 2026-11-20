@@ -1,25 +1,41 @@
 <!doctype html>
-<html lang="en">
+<html lang="de">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <meta name="color-scheme" content="dark">
   <title>AudioTrackCast</title>
+  <link rel="icon" href="/assets/icon-32.png" sizes="32x32">
+  <link rel="apple-touch-icon" href="/assets/icon-180.png">
+  <link rel="stylesheet" href="/assets/app.css">
   <style>
-    :root { --bg: #f4f4f1; --fg: #16171a; --muted: #6b6d73; }
-    @media (prefers-color-scheme: dark) { :root { --bg: #101114; --fg: #f1f1ee; --muted: #9a9ca3; } }
-    body {
-      margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 24px 16px;
-      background: var(--bg); color: var(--fg); text-align: center;
-      font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    }
-    h1 { font-size: 15px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
-    p { max-width: 32ch; margin: 0 auto; }
+    .scan { width: 72px; height: 72px; color: var(--soft); }
   </style>
 </head>
 <body>
+  <button id="lang" class="lang" type="button" aria-haspopup="menu" aria-expanded="false" data-i18n-aria="language">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="9.25"/><path d="M2.75 12h18.5M12 2.75c2.6 2.6 3.9 5.7 3.9 9.25s-1.3 6.65-3.9 9.25c-2.6-2.6-3.9-5.7-3.9-9.25S9.4 5.35 12 2.75z"/></svg>
+  </button>
+  <div id="lang-menu" role="menu" hidden></div>
+
   <main>
     <h1>AudioTrackCast</h1>
-    <p>Scan the QR code shown in the AudioTrackCast plugin to listen.</p>
+    <!-- No stream chosen: show "scan a QR code" as a picture only. -->
+    <svg class="scan" viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" role="img" data-i18n-aria="scan">
+      <path d="M4 14V7a3 3 0 0 1 3-3h7M34 4h7a3 3 0 0 1 3 3v7M44 34v7a3 3 0 0 1-3 3h-7M14 44H7a3 3 0 0 1-3-3v-7"/>
+      <rect x="13" y="13" width="8" height="8" rx="1"/><rect x="27" y="13" width="8" height="8" rx="1"/><rect x="13" y="27" width="8" height="8" rx="1"/>
+      <path d="M27 27h3v3M35 27v8h-8M31 33v2"/>
+    </svg>
   </main>
+
+  <footer>
+    <a href="https://cylvester.com" target="_blank" rel="noopener">
+      <small data-i18n="developedBy">entwickelt von</small>
+      <img src="/assets/cylvester-digital-art-support.svg" alt="CYLVESTER digital art support" width="118" height="18">
+    </a>
+  </footer>
+
+  <script src="/assets/i18n.js"></script>
 </body>
 </html>

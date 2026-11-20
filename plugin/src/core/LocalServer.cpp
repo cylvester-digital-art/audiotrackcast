@@ -56,6 +56,36 @@ std::string listenerPage()
     return page;
 }
 
+// Fonts, styles, scripts and images under /assets/ (relay/public/assets/),
+// by file name.
+struct StaticFile
+{
+    std::string content;
+    std::string type;
+};
+
+std::map<std::string, StaticFile> staticAssets()
+{
+    static const std::map<std::string, std::string> types {
+        { ".css", "text/css; charset=utf-8" }, { ".js", "text/javascript; charset=utf-8" },
+        { ".woff2", "font/woff2" },            { ".svg", "image/svg+xml" },
+        { ".png", "image/png" },               { ".txt", "text/plain; charset=utf-8" },
+    };
+    std::map<std::string, StaticFile> files;
+    for (int i = 0; i < WebAssets::namedResourceListSize; ++i)
+    {
+        const std::string name = WebAssets::originalFilenames[i];
+        const auto dot = name.rfind ('.');
+        const auto type = dot == std::string::npos ? types.end() : types.find (name.substr (dot));
+        if (type == types.end() || name == "listen.js")
+            continue;
+        int size = 0;
+        const char* data = WebAssets::getNamedResource (WebAssets::namedResourceList[i], size);
+        files[name] = { asset (data, size), type->second };
+    }
+    return files;
+}
+
 void sendJson (httplib::Response& response, int status, const juce::var& body)
 {
     response.status = status;
@@ -190,6 +220,17 @@ struct LocalPublisher::Server
         http.Get ("/listen.js", [script] (const httplib::Request&, httplib::Response& response) {
             response.set_header ("Cache-Control", "no-cache");
             response.set_content (script, "text/javascript; charset=utf-8");
+        });
+
+        http.Get ("/assets/([A-Za-z0-9._-]+)", [files = staticAssets()] (const httplib::Request& request, httplib::Response& response) {
+            const auto file = files.find (request.matches[1].str());
+            if (file == files.end())
+            {
+                response.status = 404;
+                return;
+            }
+            response.set_header ("Cache-Control", "public, max-age=3600");
+            response.set_content (file->second.content, file->second.type);
         });
 
         http.Get ("/l/" + listenIdPattern + "/?", [page] (const httplib::Request&, httplib::Response& response) {

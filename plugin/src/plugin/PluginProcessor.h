@@ -58,8 +58,13 @@ public:
     void setServer (const juce::String& newServer);
     void setPassword (const juce::String& newPassword);
     void createNewLink();
+
+    // The DAW's name for the track the plugin is on, if the host tells it.
+    void updateTrackProperties (const TrackProperties& properties) override;
+    juce::String getTrackName() const;
     audiotrackcast::Broadcaster::Status getStatus() const { return engine.getStatus(); }
-    float getInputLevel() const { return engine.getInputLevel(); }
+    float takeInputPeak (int channel) { return engine.takePeak (channel); }
+    bool takeInputClipped() { return engine.takeClipped(); }
 
     static const juce::StringArray bitrateChoices;
 
@@ -80,6 +85,9 @@ private:
     juce::String localAddress;
 
     std::vector<audiotrackcast::LanAddress> lanAddresses;
+
+    mutable juce::SpinLock trackNameLock;
+    juce::String trackName;
     int ticksUntilAddressRefresh = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AudioTrackCastProcessor)

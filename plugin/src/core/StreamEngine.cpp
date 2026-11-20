@@ -67,11 +67,21 @@ void StreamEngine::pushAudio (const float* const* channels, int numChannels, int
     if (numChannels <= 0 || numSamples <= 0)
         return;
 
-    float peak = 0.0f;
-    for (int ch = 0; ch < juce::jmin (numChannels, 2); ++ch)
+    // Meter: keep the highest peak per channel until the editor reads it.
+    // Mono input shows on both channels.
+    for (int ch = 0; ch < 2; ++ch)
+    {
+        const float* samples = channels[juce::jmin (ch, numChannels - 1)];
+        float blockPeak = 0.0f;
         for (int i = 0; i < numSamples; ++i)
-            peak = juce::jmax (peak, std::abs (channels[ch][i]));
-    inputLevel = peak;
+            blockPeak = juce::jmax (blockPeak, std::abs (samples[i]));
+        float previous = peaks[ch].load (std::memory_order_relaxed);
+        while (blockPeak > previous && ! peaks[ch].compare_exchange_weak (previous, blockPeak, std::memory_order_relaxed))
+        {
+        }
+        if (blockPeak >= 0.9999f) // 0 dBFS
+            clipped.store (true, std::memory_order_relaxed);
+    }
 
     if (! transmitting)
         return;

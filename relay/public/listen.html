@@ -1,131 +1,101 @@
 <!doctype html>
-<html lang="en">
+<html lang="de">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#101114">
+  <meta name="theme-color" content="#000000">
+  <meta name="color-scheme" content="dark">
   <!-- "relay" here; the plugin serves this page with "local" in Local mode. -->
   <meta name="audiotrackcast-signaling" content="relay">
   <title>AudioTrackCast</title>
+  <link rel="icon" href="/assets/icon-32.png" sizes="32x32">
+  <link rel="apple-touch-icon" href="/assets/icon-180.png">
+  <link rel="preload" href="/assets/zalando-sans-expanded-black.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="/assets/atkinson-hyperlegible-next-regular.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/assets/app.css">
   <style>
-    :root {
-      --bg: #f4f4f1;
-      --fg: #16171a;
-      --muted: #6b6d73;
-      --card: #ffffff;
-      --line: #e3e3de;
-      --accent: #e5484d;
-      --ok: #2f9e5b;
-      --warn: #c48a10;
-    }
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --bg: #101114;
-        --fg: #f1f1ee;
-        --muted: #9a9ca3;
-        --card: #1a1b1f;
-        --line: #2a2b31;
-      }
-    }
-    * { box-sizing: border-box; }
-    html, body { height: 100%; }
-    body {
-      margin: 0;
-      background: var(--bg);
-      color: var(--fg);
-      font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: max(24px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
-      -webkit-tap-highlight-color: transparent;
-    }
-    main {
-      width: 100%;
-      max-width: 360px;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 28px;
-      text-align: center;
-    }
-    h1 {
-      margin: 0;
-      font-size: 15px;
-      font-weight: 600;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      color: var(--muted);
-    }
+    /* Play button: a thin ring. Grey until the stream is live, then the accent. */
     #play {
-      width: 168px;
-      height: 168px;
+      position: relative;
+      width: 164px;
+      height: 164px;
       border-radius: 50%;
-      border: 0;
-      background: var(--accent);
-      color: #fff;
       display: grid;
       place-items: center;
-      cursor: pointer;
-      box-shadow: 0 10px 30px color-mix(in srgb, var(--accent) 35%, transparent);
-      transition: transform 0.12s ease, opacity 0.2s ease;
+      color: var(--soft);
+      transition: color 0.4s ease, transform 0.12s ease;
     }
-    #play:active { transform: scale(0.96); }
-    #play svg { width: 64px; height: 64px; }
+    #play:active { transform: scale(0.97); }
+    #play:disabled { cursor: default; opacity: 0.4; }
+    #play .ring { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+    #play .ring circle { fill: none; stroke: currentColor; stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+    #play .ring .arc { stroke-width: 2.5; stroke-dasharray: 60 440; stroke-linecap: round; opacity: 0; transform-origin: 50% 50%; }
+    #play .icon { width: 46px; height: 46px; }
     #play .stop { display: none; }
+
+    body.live #play { color: var(--accent); }
+    body.playing #play { color: var(--accent); }
     body.playing #play .start { display: none; }
     body.playing #play .stop { display: block; }
+    body.waiting #play .ring .arc { opacity: 1; animation: spin 1.6s linear infinite; }
+    body.waiting #play .ring .base { opacity: 0.35; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { body.waiting #play .ring .arc { animation-duration: 6s; } }
+
     .status {
       display: inline-flex;
       align-items: center;
-      gap: 8px;
-      font-size: 17px;
-      font-weight: 500;
+      gap: 10px;
+      min-height: 24px;
+      font-size: 15px;
+      color: var(--soft);
     }
-    .dot {
-      width: 10px;
-      height: 10px;
-      border-radius: 50%;
-      background: var(--muted);
-      flex: none;
-    }
-    .dot.live { background: var(--ok); box-shadow: 0 0 0 4px color-mix(in srgb, var(--ok) 25%, transparent); }
-    .dot.wait { background: var(--warn); }
-    .dot.error { background: var(--accent); }
-    #hint { margin: 6px 0 0; color: var(--muted); font-size: 14px; min-height: 1.4em; }
-    #stats {
-      font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace;
-      color: var(--muted);
-      min-height: 1.5em;
-    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--faint); }
+    .dot.live { background: var(--accent); }
+    .dot.wait { background: var(--soft); }
+    .dot.error { background: none; box-shadow: inset 0 0 0 1.5px var(--soft); }
+    body.live .status, body.playing .status { color: var(--strong); }
+
     #retry {
-      display: none;
-      border: 1px solid var(--line);
-      background: var(--card);
-      color: var(--fg);
-      border-radius: 999px;
-      padding: 10px 18px;
-      font: inherit;
-      cursor: pointer;
+      width: 44px;
+      height: 44px;
+      display: grid;
+      place-items: center;
+      color: var(--soft);
+      visibility: hidden;
     }
-    body.failed #retry { display: inline-block; }
+    #retry svg { width: 22px; height: 22px; }
+    body.failed #retry { visibility: visible; }
   </style>
 </head>
 <body>
+  <button id="lang" class="lang" type="button" aria-haspopup="menu" aria-expanded="false" data-i18n-aria="language">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="12" cy="12" r="9.25"/><path d="M2.75 12h18.5M12 2.75c2.6 2.6 3.9 5.7 3.9 9.25s-1.3 6.65-3.9 9.25c-2.6-2.6-3.9-5.7-3.9-9.25S9.4 5.35 12 2.75z"/></svg>
+  </button>
+  <div id="lang-menu" role="menu" hidden></div>
+
   <main>
     <h1>AudioTrackCast</h1>
-    <button id="play" type="button" aria-label="Play">
-      <svg class="start" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>
-      <svg class="stop" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6.5" y="6.5" width="11" height="11" rx="1.5"/></svg>
+    <button id="play" type="button" data-i18n-aria="play">
+      <svg class="ring" viewBox="0 0 164 164" aria-hidden="true"><circle class="base" cx="82" cy="82" r="81"/><circle class="arc" cx="82" cy="82" r="81"/></svg>
+      <svg class="icon start" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8.5 5.2v13.6a.8.8 0 0 0 1.2.68l10.9-6.8a.8.8 0 0 0 0-1.36L9.7 4.52a.8.8 0 0 0-1.2.68z"/></svg>
+      <svg class="icon stop" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6.5" y="6.5" width="11" height="11" rx="1"/></svg>
     </button>
-    <div>
-      <div class="status"><span id="dot" class="dot"></span><span id="status">Checking stream…</span></div>
-      <p id="hint"></p>
-    </div>
-    <button id="retry" type="button">Try again</button>
-    <div id="stats"></div>
+    <div class="status" aria-live="polite"><span id="dot" class="dot"></span><span id="status"></span></div>
+    <button id="retry" type="button" data-i18n-aria="retry">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v4.5h-4.5"/></svg>
+    </button>
   </main>
+
+  <footer>
+    <a href="https://cylvester.com" target="_blank" rel="noopener">
+      <small data-i18n="developedBy">entwickelt von</small>
+      <img src="/assets/cylvester-digital-art-support.svg" alt="CYLVESTER digital art support" width="118" height="18">
+    </a>
+  </footer>
+
   <audio id="player" playsinline></audio>
+  <script src="/assets/i18n.js"></script>
   <script src="/listen.js"></script>
 </body>
 </html>

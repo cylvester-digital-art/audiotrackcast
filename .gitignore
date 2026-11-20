@@ -7,3 +7,6 @@ plugin/build/
 plugin/build-*/
 .claude/
 plugin/build-*.log
+
+# CYLVESTER CI source material (only the assets in use are committed)
+branding/

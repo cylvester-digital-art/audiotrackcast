@@ -1,81 +1,73 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "PluginEditor.h"
 
+#include "Strings.h"
+
+using ui::Text;
+using ui::tr;
+namespace colour = ui::colour;
+
 namespace
 {
-const juce::Colour background { 0xff141519 };
-const juce::Colour panel { 0xff1d1e23 };
-const juce::Colour text { 0xfff1f1ee };
-const juce::Colour muted { 0xff9a9ca3 };
-const juce::Colour accent { 0xffe5484d };
-const juce::Colour ok { 0xff3fb56f };
-const juce::Colour warn { 0xffd9a21b };
+constexpr int width = 760;
+constexpr int height = 440;
+constexpr int margin = 24;
+constexpr int headerHeight = 54;
+constexpr int footerHeight = 50;
+constexpr int fieldHeight = 30;
 
-// JUCE reads plain char literals as ASCII; build non-ASCII text from UTF-8.
-const juce::String dot = juce::String::fromUTF8 (" \xc2\xb7 ");
-const juce::String ellipsis = juce::String::fromUTF8 ("\xe2\x80\xa6");
+juce::StringArray bitrateLabels()
+{
+    juce::StringArray labels;
+    for (const auto& choice : AudioTrackCastProcessor::bitrateChoices)
+        labels.add (choice.upToFirstOccurrenceOf (" ", false, false));
+    return labels;
+}
 
-constexpr int width = 600;
-constexpr int height = 340;
-constexpr int margin = 20;
+void styleField (juce::TextEditor& editor)
+{
+    editor.setFont (ui::bodyFont (14.0f));
+    editor.setIndents (9, 0);
+    editor.setJustification (juce::Justification::centredLeft);
+}
 } // namespace
 
 AudioTrackCastEditor::AudioTrackCastEditor (AudioTrackCastProcessor& p)
     : AudioProcessorEditor (p), audioTrackCastProcessor (p)
 {
-    auto& lf = getLookAndFeel();
-    lf.setColour (juce::TextButton::buttonColourId, panel);
-    lf.setColour (juce::TextButton::textColourOffId, text);
-    lf.setColour (juce::ComboBox::backgroundColourId, panel);
-    lf.setColour (juce::ComboBox::outlineColourId, panel.brighter (0.15f));
-    lf.setColour (juce::TextEditor::backgroundColourId, panel);
-    lf.setColour (juce::TextEditor::outlineColourId, panel.brighter (0.15f));
-    lf.setColour (juce::TextEditor::focusedOutlineColourId, accent);
-    lf.setColour (juce::ToggleButton::tickColourId, accent);
+    setLookAndFeel (&lookAndFeel);
 
-    addAndMakeVisible (qr);
+    addAndMakeVisible (languageSwitch);
+    addAndMakeVisible (logoLink);
 
-    linkLabel.setColour (juce::Label::textColourId, muted);
-    linkLabel.setFont (juce::FontOptions (12.0f));
-    linkLabel.setJustificationType (juce::Justification::topLeft);
-    linkLabel.setMinimumHorizontalScale (1.0f);
-    addAndMakeVisible (linkLabel);
+    // Level
+    meter.takePeak = [this] (int channel) { return audioTrackCastProcessor.takeInputPeak (channel); };
+    meter.takeClipped = [this] { return audioTrackCastProcessor.takeInputClipped(); };
+    addAndMakeVisible (meter);
 
-    copyButton.onClick = [this] {
-        juce::SystemClipboard::copyTextToClipboard (audioTrackCastProcessor.getListenUrl());
-        copyButton.setButtonText ("Copied");
-        juce::Timer::callAfterDelay (1500, [safe = juce::Component::SafePointer (this)] {
-            if (safe != nullptr)
-                safe->copyButton.setButtonText ("Copy link");
-        });
-    };
-    openButton.onClick = [this] { juce::URL (audioTrackCastProcessor.getListenUrl()).launchInDefaultBrowser(); };
-    addAndMakeVisible (copyButton);
-    addAndMakeVisible (openButton);
-
-    transmitButton.setColour (juce::ToggleButton::textColourId, text);
-    addAndMakeVisible (transmitButton);
-
-    bitrateBox.addItemList (AudioTrackCastProcessor::bitrateChoices, 1);
-    addAndMakeVisible (bitrateBox);
-
+    // Stream
+    addAndMakeVisible (transmitSwitch);
     transmitAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (
-        audioTrackCastProcessor.getParameters(), "transmit", transmitButton);
-    bitrateAttachment = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (
-        audioTrackCastProcessor.getParameters(), "bitrate", bitrateBox);
+        audioTrackCastProcessor.getParameters(), "transmit", transmitSwitch);
 
-    modeBox.addItem ("Local network", 1);
-    modeBox.addItem ("Internet", 2);
-    modeBox.setTooltip ("Local network: phones on the same Wi-Fi as this computer, no internet needed. "
-                        "Internet: phones anywhere, through a relay.");
-    modeBox.onChange = [this] {
-        audioTrackCastProcessor.setLocalMode (modeBox.getSelectedId() == 1);
+    bitrateControl.setItems (bitrateLabels());
+    addAndMakeVisible (bitrateControl);
+    if (auto* parameter = audioTrackCastProcessor.getParameters().getParameter ("bitrate"))
+    {
+        bitrateAttachment = std::make_unique<juce::ParameterAttachment> (
+            *parameter, [this] (float index) { bitrateControl.setSelectedIndex ((int) index, juce::dontSendNotification); });
+        bitrateControl.onChange = [this] (int index) { bitrateAttachment->setValueAsCompleteGesture ((float) index); };
+        bitrateAttachment->sendInitialUpdate();
+    }
+
+    // Connection
+    modeControl.onChange = [this] (int index) {
+        audioTrackCastProcessor.setLocalMode (index == 0);
         updateModeControls();
         refresh();
     };
-    addAndMakeVisible (modeBox);
+    addAndMakeVisible (modeControl);
 
-    addressBox.setTooltip ("The network phones connect through. Automatic picks Wi-Fi or Ethernet.");
     addressBox.onChange = [this] {
         const int id = addressBox.getSelectedId();
         if (id == 1)
@@ -86,46 +78,81 @@ AudioTrackCastEditor::AudioTrackCastEditor (AudioTrackCastProcessor& p)
     };
     addChildComponent (addressBox);
 
+    styleField (portEditor);
     portEditor.setInputRestrictions (5, "0123456789");
     portEditor.setText (juce::String (audioTrackCastProcessor.getLocalPort()), false);
-    portEditor.setTooltip ("Web server port. If it is taken, the next free one is used.");
     portEditor.onReturnKey = [this] { commitPort(); };
     portEditor.onFocusLost = [this] { commitPort(); };
     addChildComponent (portEditor);
 
-    for (auto* label : { &modeLabel, &relayLabel, &passwordLabel, &addressLabel, &portLabel })
-    {
-        label->setColour (juce::Label::textColourId, muted);
-        label->setFont (juce::FontOptions (12.0f));
-        addAndMakeVisible (label);
-    }
-
+    styleField (relayEditor);
     relayEditor.setText (audioTrackCastProcessor.getServer(), false);
-    relayEditor.setTextToShowWhenEmpty ("Relay address or connect code", muted.withAlpha (0.6f));
     relayEditor.onReturnKey = [this] { commitServer(); };
     relayEditor.onFocusLost = [this] { commitServer(); };
-    addAndMakeVisible (relayEditor);
+    addChildComponent (relayEditor);
 
+    styleField (passwordEditor);
     passwordEditor.setPasswordCharacter ((juce::juce_wchar) 0x2022);
     passwordEditor.setText (audioTrackCastProcessor.getPassword(), false);
-    passwordEditor.setTextToShowWhenEmpty ("optional", muted.withAlpha (0.6f));
     passwordEditor.onReturnKey = [this] { commitPassword(); };
     passwordEditor.onFocusLost = [this] { commitPassword(); };
-    addAndMakeVisible (passwordEditor);
+    addChildComponent (passwordEditor);
 
-    newLinkButton.setTooltip ("Create a new link for this track. The old link and QR code stop working.");
+    // Access
+    addAndMakeVisible (qr);
+    linkLabel.setFont (ui::bodyFont (12.0f));
+    linkLabel.setColour (juce::Label::textColourId, colour::soft);
+    linkLabel.setJustificationType (juce::Justification::topLeft);
+    linkLabel.setMinimumHorizontalScale (1.0f);
+    linkLabel.setBorderSize ({});
+    addAndMakeVisible (linkLabel);
+
+    copyButton.onClick = [this] {
+        juce::SystemClipboard::copyTextToClipboard (audioTrackCastProcessor.getListenUrl());
+        copyButton.setButtonText (tr (Text::copied));
+        juce::Timer::callAfterDelay (1500, [safe = juce::Component::SafePointer (this)] {
+            if (safe != nullptr)
+                safe->copyButton.setButtonText (tr (Text::copyLink));
+        });
+    };
+    openButton.onClick = [this] { juce::URL (audioTrackCastProcessor.getListenUrl()).launchInDefaultBrowser(); };
+    saveQrButton.onClick = [this] { saveQrCode(); };
     newLinkButton.onClick = [this] { confirmNewLink(); };
-    addAndMakeVisible (newLinkButton);
+    for (auto* button : { &copyButton, &openButton, &saveQrButton, &newLinkButton })
+        addAndMakeVisible (button);
 
+    ui::Language::get().addChangeListener (this);
     setSize (width, height);
-    updateModeControls();
-    refresh();
+    applyLanguage();
     startTimerHz (10);
 }
 
 AudioTrackCastEditor::~AudioTrackCastEditor()
 {
+    ui::Language::get().removeChangeListener (this);
     stopTimer();
+    setLookAndFeel (nullptr);
+}
+
+void AudioTrackCastEditor::changeListenerCallback (juce::ChangeBroadcaster*)
+{
+    applyLanguage();
+}
+
+void AudioTrackCastEditor::applyLanguage()
+{
+    transmitSwitch.setButtonText (tr (Text::transmit));
+    modeControl.setItems ({ tr (Text::local), tr (Text::internet) });
+    relayEditor.setTextToShowWhenEmpty (tr (Text::relayHint), colour::soft.withMultipliedAlpha (0.6f));
+    passwordEditor.setTextToShowWhenEmpty (tr (Text::optional), colour::soft.withMultipliedAlpha (0.6f));
+    copyButton.setButtonText (tr (Text::copyLink));
+    openButton.setButtonText (tr (Text::open));
+    saveQrButton.setButtonText (tr (Text::saveQr));
+    newLinkButton.setButtonText (tr (Text::newLink));
+    updateModeControls();
+    updateAddressList (true);
+    refresh();
+    repaint();
 }
 
 void AudioTrackCastEditor::commitServer()
@@ -159,33 +186,30 @@ void AudioTrackCastEditor::commitPort()
 void AudioTrackCastEditor::updateModeControls()
 {
     const bool local = audioTrackCastProcessor.isLocalMode();
-    modeBox.setSelectedId (local ? 1 : 2, juce::dontSendNotification);
+    modeControl.setSelectedIndex (local ? 0 : 1, juce::dontSendNotification);
 
-    for (juce::Component* c : { (juce::Component*) &relayLabel, (juce::Component*) &relayEditor,
-                                (juce::Component*) &passwordLabel, (juce::Component*) &passwordEditor })
-        c->setVisible (! local);
-    for (juce::Component* c : { (juce::Component*) &addressLabel, (juce::Component*) &addressBox,
-                                (juce::Component*) &portLabel, (juce::Component*) &portEditor })
-        c->setVisible (local);
+    relayEditor.setVisible (! local);
+    passwordEditor.setVisible (! local);
+    addressBox.setVisible (local);
+    portEditor.setVisible (local);
 
-    qr.setPlaceholder (local ? "No network found. Connect this computer to Wi-Fi or Ethernet."
-                             : "Enter the relay address below to get a link for this track.");
-    updateAddressList();
+    qr.setPlaceholder (local ? tr (Text::noNetwork) : tr (Text::enterRelay));
+    repaint (fieldLabels);
 }
 
-// Rebuilds the address menu when the computer's networks change.
-void AudioTrackCastEditor::updateAddressList()
+// Rebuilds the network menu when the computer's networks change.
+void AudioTrackCastEditor::updateAddressList (bool force)
 {
     const auto& addresses = audioTrackCastProcessor.getLanAddresses();
     const auto selection = audioTrackCastProcessor.getLocalAddress();
-    if (addressBox.getNumItems() > 0 && addresses == shownAddresses && selection == shownSelection)
+    if (! force && addressBox.getNumItems() > 0 && addresses == shownAddresses && selection == shownSelection)
         return;
 
     shownAddresses = addresses;
     shownSelection = selection;
     addressBox.clear (juce::dontSendNotification);
 
-    addressBox.addItem ("Automatic (" + (addresses.empty() ? juce::String ("none found") : addresses.front().address) + ")", 1);
+    addressBox.addItem (tr (Text::automatic) + " (" + (addresses.empty() ? tr (Text::noneFound) : addresses.front().address) + ")", 1);
     int selectedId = 1;
     for (size_t i = 0; i < addresses.size(); ++i)
     {
@@ -197,7 +221,7 @@ void AudioTrackCastEditor::updateAddressList()
     if (selection.isNotEmpty() && selectedId == 1)
     {
         // The chosen network is gone (e.g. Wi-Fi off); the link falls back to automatic.
-        addressBox.addItem (selection + " (not connected)", 1000);
+        addressBox.addItem (selection + " (" + tr (Text::notConnected) + ")", 1000);
         selectedId = 1000;
     }
     addressBox.setSelectedId (selectedId, juce::dontSendNotification);
@@ -205,15 +229,47 @@ void AudioTrackCastEditor::updateAddressList()
 
 void AudioTrackCastEditor::confirmNewLink()
 {
-    auto options = juce::MessageBoxOptions::makeOptionsOkCancel (
-        juce::MessageBoxIconType::QuestionIcon, "Create a new link?",
-        "Phones using the current link or QR code will no longer receive this track.", "New link", "Cancel", this);
+    auto options = juce::MessageBoxOptions()
+                       .withIconType (juce::MessageBoxIconType::NoIcon)
+                       .withTitle (tr (Text::newLinkTitle))
+                       .withMessage (tr (Text::newLinkText))
+                       .withButton (tr (Text::newLink))
+                       .withButton (tr (Text::cancel))
+                       .withAssociatedComponent (this);
     juce::AlertWindow::showAsync (options, [safe = juce::Component::SafePointer (this)] (int result) {
         if (safe != nullptr && result == 1)
         {
             safe->audioTrackCastProcessor.createNewLink();
             safe->refresh();
         }
+    });
+}
+
+void AudioTrackCastEditor::saveQrCode()
+{
+    // About 1600 px: sharp when printed at A6 to A4 or projected.
+    const auto image = qr.renderImage (1600);
+    if (! image.isValid())
+        return;
+
+    auto name = audioTrackCastProcessor.getTrackName().removeCharacters ("\\/:*?\"<>|").trim();
+    if (name.isEmpty())
+        name = audioTrackCastProcessor.getListenUrl().fromLastOccurrenceOf ("/", false, false).substring (0, 6);
+    const auto suggested = juce::File::getSpecialLocation (juce::File::userDesktopDirectory)
+                               .getChildFile ("AudioTrackCast QR " + name + ".png");
+
+    fileChooser = std::make_unique<juce::FileChooser> (tr (Text::saveQrTitle), suggested, "*.png");
+    const auto flags = juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
+                     | juce::FileBrowserComponent::warnAboutOverwriting;
+    fileChooser->launchAsync (flags, [image] (const juce::FileChooser& chooser) {
+        auto file = chooser.getResult();
+        if (file == juce::File())
+            return;
+        file = file.withFileExtension ("png");
+        file.deleteFile();
+        juce::FileOutputStream stream (file);
+        if (stream.openedOk())
+            juce::PNGImageFormat().writeImageToStream (image, stream);
     });
 }
 
@@ -230,35 +286,35 @@ void AudioTrackCastEditor::refresh()
     const bool local = audioTrackCastProcessor.isLocalMode();
     qr.setText (url);
     linkLabel.setText (url, juce::dontSendNotification);
-    copyButton.setEnabled (url.isNotEmpty());
-    openButton.setEnabled (url.isNotEmpty());
+    for (auto* button : { &copyButton, &openButton, &saveQrButton })
+        button->setEnabled (url.isNotEmpty());
 
     const auto status = audioTrackCastProcessor.getStatus();
-    const bool transmitOn = transmitButton.getToggleState();
+    const bool transmitOn = transmitSwitch.getToggleState();
     using State = audiotrackcast::Broadcaster::State;
 
-    juce::String newText;
-    juce::Colour newColour = muted;
+    juce::String text;
+    Tone tone = Tone::neutral;
+    int newListeners = 0, newConnecting = 0;
+
     if (url.isEmpty() && local && status.state == State::Rejected)
     {
-        newText = status.message; // e.g. ports in use
-        newColour = accent;
+        text = tr (Text::portsInUse);
+        tone = Tone::problem;
     }
     else if (url.isEmpty() && local)
     {
-        newText = audioTrackCastProcessor.getLanAddresses().empty()
-                      ? juce::String ("No network: connect this computer to Wi-Fi or Ethernet")
-                      : "Starting local server" + ellipsis;
-        newColour = warn;
+        text = audioTrackCastProcessor.getLanAddresses().empty() ? tr (Text::noNetwork) : tr (Text::startingServer);
+        tone = Tone::problem;
     }
     else if (url.isEmpty())
     {
-        newText = "Set the relay address below";
-        newColour = warn;
+        text = tr (Text::enterRelay);
+        tone = Tone::problem;
     }
     else if (! transmitOn)
     {
-        newText = "Not transmitting";
+        text = tr (Text::notTransmitting);
     }
     else
     {
@@ -266,118 +322,176 @@ void AudioTrackCastEditor::refresh()
         {
             case State::Off:
             case State::Connecting:
-                newText = "Connecting to relay" + ellipsis;
-                if (status.message.isNotEmpty())
-                    newText << " (" << status.message << ")";
-                newColour = warn;
+                text = tr (Text::connectingRelay);
                 break;
             case State::Online:
-                if (status.listenersConnected > 0)
-                    newText << "Live" << dot << status.listenersConnected << (status.listenersConnected == 1 ? " listener" : " listeners");
-                else
-                    newText = "Ready" + dot + "waiting for listeners";
-                if (const int connecting = status.listenersJoined - status.listenersConnected; connecting > 0)
-                    newText << dot << connecting << " connecting";
-                newColour = ok;
+                newListeners = status.listenersConnected;
+                newConnecting = juce::jmax (0, status.listenersJoined - status.listenersConnected);
+                text = newListeners > 0 ? tr (Text::live) : tr (Text::ready);
+                tone = newListeners > 0 ? Tone::live : Tone::good;
                 break;
             case State::Replaced:
-                newText = "Another AudioTrackCast uses this link. Click New link.";
-                newColour = accent;
+                text = tr (Text::replaced);
+                tone = Tone::problem;
                 break;
             case State::Rejected:
-                newText = status.message.isNotEmpty() ? status.message : juce::String ("Relay refused the connection");
-                newColour = accent;
+            {
+                // The relay's messages are English; show ours instead.
+                const auto& m = status.message;
+                text = m.containsIgnoreCase ("password")       ? tr (Text::wrongPassword)
+                     : m.containsIgnoreCase ("update the")     ? tr (Text::pluginOutdated)
+                     : m.containsIgnoreCase ("relay is older") ? tr (Text::relayOutdated)
+                     : m.containsIgnoreCase ("key")            ? tr (Text::invalidKey)
+                                                               : tr (Text::refused);
+                tone = Tone::problem;
                 break;
+            }
         }
     }
 
-    const float newLevel = juce::jmax (audioTrackCastProcessor.getInputLevel(), level * 0.85f);
-    const bool levelChanged = std::abs (newLevel - level) > 0.002f;
-    level = newLevel;
-
-    if (newText != statusText || newColour != statusColour)
+    if (text != statusText || tone != statusTone || newListeners != listeners || newConnecting != connecting)
     {
-        statusText = newText;
-        statusColour = newColour;
-        repaint (statusArea);
+        statusText = text;
+        statusTone = tone;
+        listeners = newListeners;
+        connecting = newConnecting;
+        repaint (statusArea.getUnion (listenersArea));
     }
-    if (levelChanged)
-        repaint (meterArea);
+}
+
+void AudioTrackCastEditor::paintHeading (juce::Graphics& g, Text heading, juce::Rectangle<int> area) const
+{
+    g.setColour (colour::soft);
+    g.setFont (ui::headingFont (10.0f));
+    g.drawText (tr (heading), area, juce::Justification::centredLeft);
 }
 
 void AudioTrackCastEditor::paint (juce::Graphics& g)
 {
-    g.fillAll (background);
+    g.fillAll (colour::black);
 
-    g.setColour (muted);
-    g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
-    g.drawText ("AUDIOTRACKCAST", margin, 14, 200, 18, juce::Justification::centredLeft);
+    // Header
+    g.setColour (colour::strong);
+    g.setFont (ui::headingFont (15.0f));
+    g.drawText ("AUDIOTRACKCAST", margin, 0, 320, headerHeight, juce::Justification::centredLeft);
+    g.setColour (colour::line);
+    g.drawHorizontalLine (headerHeight, 0.0f, (float) width);
+    g.drawHorizontalLine (height - footerHeight, 0.0f, (float) width);
+    g.drawVerticalLine (dividerA, (float) headerHeight, (float) (height - footerHeight));
+    g.drawVerticalLine (dividerB, (float) headerHeight, (float) (height - footerHeight));
 
-    // Status
+    paintHeading (g, Text::level, levelHeading);
+    paintHeading (g, Text::stream, streamHeading);
+    paintHeading (g, Text::connection, connectionHeading);
+    paintHeading (g, Text::access, accessHeading);
+
+    // Status: dot and text
     auto status = statusArea;
-    g.setColour (statusColour);
-    g.fillEllipse (status.removeFromLeft (10).withSizeKeepingCentre (10, 10).toFloat());
-    status.removeFromLeft (8);
-    g.setColour (text);
-    g.setFont (juce::FontOptions (15.0f));
+    const auto dot = status.removeFromLeft (10).withSizeKeepingCentre (8, 8).toFloat();
+    switch (statusTone)
+    {
+        case Tone::live:    g.setColour (colour::accent); g.fillEllipse (dot); break;
+        case Tone::good:    g.setColour (colour::white);  g.fillEllipse (dot); break;
+        case Tone::neutral: g.setColour (colour::faint);  g.fillEllipse (dot); break;
+        case Tone::problem: g.setColour (colour::strong); g.drawEllipse (dot.reduced (0.75f), 1.5f); break;
+    }
+    status.removeFromLeft (10);
+    g.setColour (statusTone == Tone::neutral ? colour::soft : colour::strong);
+    g.setFont (ui::bodyFont (15.0f));
     g.drawFittedText (statusText, status, juce::Justification::centredLeft, 2);
 
-    // Input meter (shows what the track sends)
-    g.setColour (panel);
-    g.fillRoundedRectangle (meterArea.toFloat(), 3.0f);
-    const auto db = juce::Decibels::gainToDecibels (level, -60.0f);
-    const auto fraction = juce::jlimit (0.0f, 1.0f, (db + 60.0f) / 60.0f);
-    g.setColour (level > 0.98f ? accent : ok);
-    g.fillRoundedRectangle (meterArea.toFloat().withWidth ((float) meterArea.getWidth() * fraction), 3.0f);
+    // Listener count, like a counter on a broadcast desk
+    auto counter = listenersArea;
+    g.setColour (listeners > 0 ? colour::white : colour::soft);
+    g.setFont (ui::bodyFont (30.0f));
+    g.drawText (juce::String (listeners), counter.removeFromTop (32), juce::Justification::centredRight);
+    g.setColour (colour::soft);
+    g.setFont (ui::bodyFont (11.0f));
+    auto caption = tr (Text::listeners);
+    if (connecting > 0)
+        caption << "  +" << tr (Text::connectingListeners).replace ("%d", juce::String (connecting));
+    g.drawText (caption, counter, juce::Justification::topRight);
+
+    // Field captions
+    g.setFont (ui::bodyFont (11.0f));
+    g.drawText (tr (Text::quality), qualityLabel, juce::Justification::bottomLeft);
+    const bool local = audioTrackCastProcessor.isLocalMode();
+    auto captions = fieldLabels;
+    const auto first = captions.removeFromLeft (fieldLabels.getWidth() - 106);
+    g.drawText (tr (local ? Text::network : Text::relay), first, juce::Justification::bottomLeft);
+    captions.removeFromLeft (10);
+    g.drawText (tr (local ? Text::port : Text::password), captions, juce::Justification::bottomLeft);
+
+    // Version, bottom left
+    g.setColour (colour::faint);
+    g.drawText ("v" AUDIOTRACKCAST_VERSION, margin, height - footerHeight, 120, footerHeight, juce::Justification::centredLeft);
 }
 
 void AudioTrackCastEditor::resized()
 {
-    auto area = getLocalBounds().reduced (margin);
-    area.removeFromTop (22);
+    auto header = juce::Rectangle<int> (0, 0, width, headerHeight).reduced (margin, 0);
+    languageSwitch.setBounds (header.removeFromRight (languageSwitch.getIdealWidth() + 4).withSizeKeepingCentre (languageSwitch.getIdealWidth() + 4, 28));
 
-    // Bottom: mode and its settings
-    auto settings = area.removeFromBottom (48);
-    area.removeFromBottom (14);
-    auto labels = settings.removeFromTop (18);
-    auto row = settings;
-    auto place = [&labels] (juce::Component& control, juce::Label& label, juce::Rectangle<int> bounds) {
-        control.setBounds (bounds);
-        label.setBounds (labels.withWidth (bounds.getWidth()).withX (bounds.getX() - 4));
-    };
+    logoLink.setBounds (width - margin - 124, height - footerHeight + 9, 124, 32);
 
-    newLinkButton.setBounds (row.removeFromRight (90));
-    row.removeFromRight (10);
-    const auto modeBounds = row.removeFromLeft (130);
-    row.removeFromLeft (10);
-    const auto thirdBounds = row.removeFromRight (110);
-    row.removeFromRight (10);
-    const auto secondBounds = row;
+    auto body = juce::Rectangle<int> (0, headerHeight, width, height - headerHeight - footerHeight).reduced (margin, 18);
 
-    place (modeBox, modeLabel, modeBounds);
-    place (relayEditor, relayLabel, secondBounds);
-    place (passwordEditor, passwordLabel, thirdBounds);
-    place (addressBox, addressLabel, secondBounds);
-    place (portEditor, portLabel, thirdBounds);
+    // LEVEL
+    auto level = body.removeFromLeft (70);
+    levelHeading = level.removeFromTop (14);
+    level.removeFromTop (14);
+    meter.setBounds (level);
+    body.removeFromLeft (20);
+    dividerA = body.getX();
+    body.removeFromLeft (20);
 
-    // Left: QR code
-    const int qrSize = juce::jmin (area.getHeight(), 210);
-    qr.setBounds (area.removeFromLeft (qrSize).withSizeKeepingCentre (qrSize, qrSize));
-    area.removeFromLeft (20);
+    // ACCESS (right)
+    auto access = body.removeFromRight (236);
+    body.removeFromRight (20);
+    dividerB = body.getRight();
+    body.removeFromRight (20);
+    accessHeading = access.removeFromTop (14);
+    access.removeFromTop (14);
+    const int qrSize = 170;
+    qr.setBounds (access.removeFromTop (qrSize).withWidth (qrSize));
+    access.removeFromTop (10);
+    linkLabel.setBounds (access.removeFromTop (30));
+    access.removeFromTop (6);
+    const int buttonWidth = (access.getWidth() - 8) / 2;
+    auto row = access.removeFromTop (28);
+    copyButton.setBounds (row.removeFromLeft (buttonWidth));
+    openButton.setBounds (row.removeFromRight (buttonWidth));
+    access.removeFromTop (8);
+    row = access.removeFromTop (28);
+    saveQrButton.setBounds (row.removeFromLeft (buttonWidth));
+    newLinkButton.setBounds (row.removeFromRight (buttonWidth));
 
-    // Right: status, link, controls
-    statusArea = area.removeFromTop (40);
-    area.removeFromTop (4);
-    linkLabel.setBounds (area.removeFromTop (34).translated (-4, 0));
-    area.removeFromTop (8);
-    auto buttons = area.removeFromTop (28);
-    copyButton.setBounds (buttons.removeFromLeft (100));
-    buttons.removeFromLeft (8);
-    openButton.setBounds (buttons.removeFromLeft (70));
-    area.removeFromTop (18);
-    auto controls = area.removeFromTop (28);
-    transmitButton.setBounds (controls.removeFromLeft (110).translated (-4, 0));
-    bitrateBox.setBounds (controls.removeFromRight (110));
-    area.removeFromTop (14);
-    meterArea = area.removeFromTop (6);
+    // STREAM (middle, top)
+    auto middle = body;
+    streamHeading = middle.removeFromTop (14);
+    middle.removeFromTop (12);
+    auto streamRow = middle.removeFromTop (48);
+    listenersArea = streamRow.removeFromRight (120);
+    transmitSwitch.setBounds (streamRow.removeFromTop (30).withWidth (180));
+    statusArea = juce::Rectangle<int> (middle.getX(), middle.getY() + 2, middle.getWidth(), 22);
+    middle.removeFromTop (28);
+    qualityLabel = middle.removeFromTop (18);
+    middle.removeFromTop (4);
+    bitrateControl.setBounds (middle.removeFromTop (fieldHeight));
+
+    // CONNECTION (middle, bottom)
+    middle.removeFromTop (22);
+    connectionHeading = middle.removeFromTop (14);
+    middle.removeFromTop (12);
+    modeControl.setBounds (middle.removeFromTop (fieldHeight));
+    middle.removeFromTop (4);
+    fieldLabels = middle.removeFromTop (18);
+    middle.removeFromTop (4);
+    auto fields = middle.removeFromTop (fieldHeight);
+    const auto second = fields.removeFromRight (96);
+    fields.removeFromRight (10);
+    addressBox.setBounds (fields);
+    relayEditor.setBounds (fields);
+    portEditor.setBounds (second);
+    passwordEditor.setBounds (second);
 }

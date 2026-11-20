@@ -21,6 +21,23 @@ its source tree.
 | [cpp-httplib](https://github.com/yhirose/cpp-httplib) | 0.64.0 | MIT, © Yuji Hirose | Local mode web server |
 | [QR Code generator](https://www.nayuki.io/page/qr-code-generator-library) | 1.8.0 | MIT, © Project Nayuki | QR code in the plugin window |
 
+## Fonts
+
+Built into the plugin (`plugin/resources/`) and served with the listener page
+(`relay/public/assets/`). Licence texts are next to the font files.
+
+| Font | Licence | Used for |
+|---|---|---|
+| [Zalando Sans Expanded](https://github.com/zalando/sans) Black | SIL Open Font License 1.1, © The Zalando Sans Project Authors, Reserved Font Name "Zalando" | Headings. Used unmodified (TTF; WOFF2 is a lossless repackaging) |
+| [Atkinson Hyperlegible Next](https://github.com/googlefonts/atkinson-hyperlegible-next) Regular | SIL Open Font License 1.1, © The Atkinson Hyperlegible Next Project Authors | All other text. Subset to Latin characters |
+
+## Logo
+
+The CYLVESTER name and logo are not third-party components but are also not
+covered by the project's open-source licences; see [TRADEMARKS.md](TRADEMARKS.md).
+
+## Development tools
+
 The relay uses [Wrangler](https://github.com/cloudflare/workers-sdk)
 (MIT OR Apache-2.0) as a development tool only; nothing from it is deployed.
 

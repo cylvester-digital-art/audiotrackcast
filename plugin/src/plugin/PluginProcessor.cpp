@@ -192,3 +192,15 @@ juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
 {
     return new AudioTrackCastProcessor();
 }
+
+void AudioTrackCastProcessor::updateTrackProperties (const TrackProperties& properties)
+{
+    const juce::SpinLock::ScopedLockType lock (trackNameLock);
+    trackName = properties.name.value_or (juce::String());
+}
+
+juce::String AudioTrackCastProcessor::getTrackName() const
+{
+    const juce::SpinLock::ScopedLockType lock (trackNameLock);
+    return trackName;
+}

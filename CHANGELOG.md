@@ -6,6 +6,21 @@ User-visible changes to AudioTrackCast. Versions follow
 
 ## Unreleased
 
+- New design in the CYLVESTER CI for the plugin window and the listener page:
+  dark first, one accent colour, Zalando Sans Expanded and Atkinson
+  Hyperlegible Next.
+- German and English; German is the default. The listener page has a
+  language menu (globe, top right) and is ready for more languages.
+- Plugin window: clear areas for level, stream, connection and access; a
+  toggle switch for transmitting; a smooth stereo meter with peak hold and a
+  clip indicator that stays lit until clicked; **Save QR** saves the QR code
+  as a PNG.
+- Listener page: no explanatory text, only short status words; "developed by
+  CYLVESTER digital art support" with a link at the bottom.
+- Relay: fonts, icons and styles are served as static files and no longer
+  count as Worker requests; the page checks the stream status every 15 s
+  (was 5 s) and not at all while the phone's screen is off.
+
 ## 0.1.0 (not yet released)
 
 First version.

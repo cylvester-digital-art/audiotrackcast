@@ -12,6 +12,11 @@ project(AudioTrackCast VERSION 0.1.0 LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+# Sources are UTF-8 (German texts in the plugin window).
+if(MSVC)
+    add_compile_options(/utf-8)
+endif()
+
 # Keep the build machine's folder paths (which contain the user name) out of
 # the binaries, where they would end up through __FILE__ in log and assert
 # messages. (Older compilers still keep some in function names; the published
@@ -60,7 +65,23 @@ juce_add_binary_data(AudioTrackCastWebAssets
     SOURCES
         ../relay/public/listen.html
         ../relay/public/listen.js
-        ../relay/public/index.html)
+        ../relay/public/index.html
+        ../relay/public/assets/app.css
+        ../relay/public/assets/i18n.js
+        ../relay/public/assets/zalando-sans-expanded-black.woff2
+        ../relay/public/assets/atkinson-hyperlegible-next-regular.woff2
+        ../relay/public/assets/cylvester-digital-art-support.svg
+        ../relay/public/assets/icon-32.png
+        ../relay/public/assets/icon-180.png)
+
+# Fonts and logo for the plugin window (CYLVESTER CI).
+juce_add_binary_data(AudioTrackCastUiAssets
+    HEADER_NAME UiAssets.h
+    NAMESPACE UiAssets
+    SOURCES
+        resources/zalando-sans-expanded-black.ttf
+        resources/atkinson-hyperlegible-next-regular.ttf
+        ../relay/public/assets/cylvester-digital-art-support.svg)
 
 # Signaling WebSocket: the OS's own client on Windows (verifies the relay's
 # TLS certificate with the Windows certificate store), libdatachannel's
@@ -122,11 +143,17 @@ if(TARGET AudioTrackCast_AU)
     endif()
 endif()
 
-target_sources(AudioTrackCast PRIVATE
-    ${AUDIOTRACKCAST_CORE_SOURCES}
+set(AUDIOTRACKCAST_UI_SOURCES
     src/plugin/PluginProcessor.cpp
     src/plugin/PluginEditor.cpp
-    src/plugin/QrCodeView.cpp)
+    src/plugin/QrCodeView.cpp
+    src/plugin/Strings.cpp
+    src/plugin/Theme.cpp
+    src/plugin/Widgets.cpp)
+
+target_sources(AudioTrackCast PRIVATE
+    ${AUDIOTRACKCAST_CORE_SOURCES}
+    ${AUDIOTRACKCAST_UI_SOURCES})
 
 target_include_directories(AudioTrackCast PRIVATE src)
 target_compile_definitions(AudioTrackCast PUBLIC ${AUDIOTRACKCAST_DEFINITIONS})
@@ -136,6 +163,7 @@ target_link_libraries(AudioTrackCast
         juce::juce_audio_utils
         juce::juce_cryptography
         ${AUDIOTRACKCAST_CORE_LIBS}
+        AudioTrackCastUiAssets
         qrcodegen
     PUBLIC
         juce::juce_recommended_config_flags
@@ -163,12 +191,10 @@ target_link_libraries(AudioTrackCastCli
 juce_add_gui_app(AudioTrackCastSnapshot PRODUCT_NAME "audiotrackcast-snapshot")
 target_sources(AudioTrackCastSnapshot PRIVATE
     ${AUDIOTRACKCAST_CORE_SOURCES}
-    src/plugin/PluginProcessor.cpp
-    src/plugin/PluginEditor.cpp
-    src/plugin/QrCodeView.cpp
+    ${AUDIOTRACKCAST_UI_SOURCES}
     src/tools/Snapshot.cpp)
 target_include_directories(AudioTrackCastSnapshot PRIVATE src)
 target_compile_definitions(AudioTrackCastSnapshot PUBLIC ${AUDIOTRACKCAST_DEFINITIONS} JUCE_MODAL_LOOPS_PERMITTED=1)
 target_link_libraries(AudioTrackCastSnapshot
-    PRIVATE juce::juce_audio_utils juce::juce_cryptography ${AUDIOTRACKCAST_CORE_LIBS} qrcodegen
+    PRIVATE juce::juce_audio_utils juce::juce_cryptography ${AUDIOTRACKCAST_CORE_LIBS} AudioTrackCastUiAssets qrcodegen
     PUBLIC juce::juce_recommended_config_flags)

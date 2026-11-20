@@ -66,20 +66,31 @@ Only needed to change the code: [docs/building.md](docs/building.md).
 ## Using the plugin
 
 1. Insert **AudioTrackCast** on a track. Audio passes through unchanged.
-2. Choose the **Mode**. For **Local network** there is nothing else to set.
-   For **Internet**, enter the relay address (or a connect code).
+2. Under **Connection**, choose **Local** (same Wi-Fi) or **Internet**. For
+   Internet, enter the relay address (or a connect code).
 3. When the status shows **Ready**, listeners can scan the QR code (or you
    send them the link with **Copy link**).
-4. The status line shows how many phones are listening.
+4. The counter shows how many phones are listening.
 
-| Control | What it does |
-|---|---|
-| Mode | **Local network** (same Wi-Fi) or **Internet** (through a relay) |
-| Network, Port | Local mode only; see [docs/local-network.md](docs/local-network.md) |
-| Relay, Password | Internet mode only |
-| Transmit | Starts and stops streaming (can be automated) |
-| Bitrate | 64–256 kbps; 128 is plenty for most music |
-| New link | Gives this track a new link; old QR codes stop working |
+The window is in German by default; switch with **DE / EN** at the top right.
+The choice applies to all AudioTrackCast windows.
+
+| Area | Control | What it does |
+|---|---|---|
+| Level | Meter, clip indicator | Input level of the track (left/right). The bar above lights up when the signal reaches 0 dBFS and stays lit until you click it. |
+| Stream | Transmit switch | Starts and stops streaming (can be automated) |
+| | Quality | 64–256 kbps; 128 is plenty for most music |
+| Connection | Local / Internet | Local network (same Wi-Fi) or Internet (through a relay) |
+| | Network, Port | Local only; see [docs/local-network.md](docs/local-network.md) |
+| | Relay, Password | Internet only |
+| Access | QR code, link | What listeners open |
+| | Copy link, Open | Copy the link, or open the listener page yourself |
+| | Save QR | Saves the QR code as a black-and-white PNG (about 1600 px) for printing or projecting |
+| | New link | Gives this track a new link; old QR codes stop working |
+
+The listener page is German by default too; listeners can switch to English
+with the globe at the top right. Adding a language: `relay/public/assets/i18n.js`
+(page) and `plugin/src/plugin/Strings.cpp` (plugin).
 
 Duplicated a track? Both copies share one link until you click **New link** on
 one of them. The plugin tells you when that happens.

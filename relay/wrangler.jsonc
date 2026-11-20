@@ -8,13 +8,13 @@
   "compatibility_date": "2026-06-08",
   "workers_dev": true,
   "preview_urls": false,
-  // The listener page (public/) is served by the same Worker. The Worker runs
-  // first so it can route /l/<id>, /ws/* and /api/*; everything else falls
-  // through to the static assets.
+  // The listener page (public/) is served by the same Worker. Only these
+  // paths run the Worker; everything else (page assets, fonts, icons) is
+  // served as static files, which do not count as Worker requests.
   "assets": {
     "directory": "./public",
     "binding": "ASSETS",
-    "run_worker_first": true
+    "run_worker_first": ["/l/*", "/ws/*", "/api/*"]
   },
   "durable_objects": {
     "bindings": [

@@ -39,7 +39,11 @@ public:
     void prepare (double hostSampleRate);
     void configure (const Config& config);
     Broadcaster::Status getStatus() const { return broadcaster.getStatus(); }
-    float getInputLevel() const { return inputLevel.load(); }
+    // Input meter: the highest sample of a channel (0 = left, 1 = right)
+    // since the last call, so no peak between two screen updates is missed.
+    float takePeak (int channel) noexcept { return peaks[channel & 1].exchange (0.0f); }
+    // True once if a sample reached full scale (0 dBFS) since the last call.
+    bool takeClipped() noexcept { return clipped.exchange (false); }
 
     // Audio thread. Mono input is sent to both channels.
     void pushAudio (const float* const* channels, int numChannels, int numSamples) noexcept;
@@ -54,7 +58,8 @@ private:
     std::atomic<double> hostRate { 48000.0 };
     std::atomic<bool> transmitting { false };
     std::atomic<int> bitrate { 128000 };
-    std::atomic<float> inputLevel { 0.0f };
+    std::atomic<float> peaks[2] { 0.0f, 0.0f };
+    std::atomic<bool> clipped { false };
 
     Broadcaster broadcaster;
     Config current;

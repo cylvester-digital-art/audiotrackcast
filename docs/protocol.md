@@ -25,6 +25,10 @@ Implementations: `relay/src/protocol.js` (`listenIdForKey`) and
 | `WS /ws/listen/<id>` | phone | signaling |
 | `WS /ws/publish?v=<protocol>&key=<key>&pass=<password>` | plugin | signaling |
 | `GET /api/status/<id>` | phone | `{ "live": bool, "listeners": n }` |
+| `GET /assets/*`, `/listen.js`, `/` | phone | static files (styles, fonts, texts, logo); served without running the Worker |
+
+Before Play, the page asks `/api/status` every 15 s while it is visible, and
+not at all while the screen is off or the page is in the background.
 
 Each listen id maps to one Durable Object (`SignalingRoom`) that holds the
 WebSocket connections in memory only.
@@ -96,6 +100,7 @@ servers are used.
 | Route | Purpose |
 |---|---|
 | `GET /l/<id>` | listener page |
+| `GET /assets/<file>`, `/listen.js`, `/` | static files, the same as on the relay (built into the plugin) |
 | `GET /api/status/<id>` | `{ "live": bool, "listeners": n }` |
 | `POST /api/session/<id>` | `{ "peer": peerId, "offer": {type:"offer", sdp} }`, the plugin's complete offer; `404 not-live`, `429 full` |
 | `POST /api/session/<id>/<peer>/answer` | body `{type:"answer", sdp}` with the phone's candidates; `204` |

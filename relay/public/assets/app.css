@@ -1,0 +1,135 @@
+/* AudioTrackCast pages. SPDX-License-Identifier: MIT
+   Dark first for concerts: black screen, one accent, as little light as
+   possible. Colours from the CYLVESTER palette. */
+
+@font-face {
+  font-family: "Zalando Sans Expanded";
+  font-weight: 900;
+  font-display: swap;
+  src: url("/assets/zalando-sans-expanded-black.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Atkinson Hyperlegible Next";
+  font-weight: 400;
+  font-display: swap;
+  src: url("/assets/atkinson-hyperlegible-next-regular.woff2") format("woff2");
+}
+
+:root {
+  --black: #141414;          /* palette black: surfaces */
+  --page: #000;              /* page: pixels off on OLED screens */
+  --white: #fffafa;          /* palette white */
+  --accent: #e64600;         /* palette orange: the only accent */
+  --strong: rgb(255 250 250 / 0.78);
+  --soft: rgb(255 250 250 / 0.42);
+  --faint: rgb(255 250 250 / 0.16);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--strong);
+  font: 16px/1.35 "Atkinson Hyperlegible Next", system-ui, sans-serif;
+  display: flex;
+  flex-direction: column;
+  padding: max(16px, env(safe-area-inset-top)) 16px max(20px, env(safe-area-inset-bottom));
+  -webkit-tap-highlight-color: transparent;
+  -webkit-font-smoothing: antialiased;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  cursor: pointer;
+}
+button:focus-visible, a:focus-visible { outline: 1px solid var(--soft); outline-offset: 4px; border-radius: 4px; }
+
+main {
+  flex: 1;
+  width: 100%;
+  max-width: 360px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 36px;
+  text-align: center;
+}
+
+h1 {
+  margin: 0;
+  font: 900 13px/1 "Zalando Sans Expanded", system-ui, sans-serif;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--soft);
+}
+
+/* --- Language ------------------------------------------------------------ */
+
+.lang {
+  position: fixed;
+  top: max(10px, env(safe-area-inset-top));
+  right: max(10px, env(safe-area-inset-right));
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  color: var(--white);
+  opacity: 1;
+  transition: opacity 2.5s ease;
+  z-index: 2;
+}
+.lang.dim { opacity: 0.22; }
+.lang svg { width: 22px; height: 22px; }
+
+#lang-menu {
+  position: fixed;
+  top: calc(max(10px, env(safe-area-inset-top)) + 48px);
+  right: max(10px, env(safe-area-inset-right));
+  min-width: 150px;
+  padding: 6px;
+  background: var(--black);
+  border: 1px solid var(--faint);
+  border-radius: 10px;
+  z-index: 2;
+}
+#lang-menu[hidden] { display: none; }
+#lang-menu button {
+  width: 100%;
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  padding: 10px 12px;
+  border-radius: 6px;
+  color: var(--soft);
+  text-align: left;
+}
+#lang-menu button[aria-checked="true"] { color: var(--white); }
+#lang-menu .code { font: 900 11px/1 "Zalando Sans Expanded", system-ui, sans-serif; letter-spacing: 0.1em; width: 22px; }
+
+/* --- Footer -------------------------------------------------------------- */
+
+footer {
+  display: flex;
+  justify-content: center;
+  padding-top: 24px;
+}
+footer a {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  color: var(--soft);
+  text-decoration: none;
+  opacity: 0.7;
+}
+footer small { font-size: 11px; letter-spacing: 0.02em; }
+footer img { width: 118px; height: auto; display: block; opacity: 0.55; }

@@ -9,9 +9,6 @@
 const listenId = location.pathname.match(/^\/l\/([A-Za-z0-9_-]{22})/)?.[1];
 const wsBase = `${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}`;
 const signaling = document.querySelector('meta[name="audiotrackcast-signaling"]')?.content === "local" ? "local" : "relay";
-const offlineHint = signaling === "local"
-  ? "Connect this phone to the same Wi-Fi as the computer"
-  : "Check your internet connection";
 
 const $ = (id) => document.getElementById(id);
 const player = $("player");
@@ -30,22 +27,39 @@ let statsTimer = null;
 let wakeLock = null;
 let connectTimeout = null;
 
-function show(state, text, hint = "") {
+// Status: a dot and one or two words (keys in assets/i18n.js), no
+// explanations. state: "live", "wait", "error" or "" (unknown).
+let shown = { state: "", key: "" };
+
+function show(state, key = "") {
+  shown = { state, key };
   $("dot").className = `dot ${state}`;
-  $("status").textContent = text;
-  $("hint").textContent = hint;
+  $("status").textContent = key ? i18n.t(key) : "";
+  document.body.classList.toggle("live", state === "live");
+  document.body.classList.toggle("waiting", wanted && state === "wait");
 }
+
+function setPlayLabel() {
+  $("play").setAttribute("aria-label", i18n.t(wanted ? "stop" : "play"));
+}
+
+i18n.onChange(() => {
+  show(shown.state, shown.key);
+  setPlayLabel();
+});
 
 // --- Before Play: show whether the stream is live -------------------------
 
+// Every 15 s while the page is visible, and right away when it becomes
+// visible again; a phone in a pocket asks nothing.
 async function pollStatus() {
-  if (wanted) return;
+  if (wanted || document.visibilityState !== "visible") return;
   try {
     const response = await fetch(`/api/status/${listenId}`, { cache: "no-store" });
     const { live } = await response.json();
-    if (!wanted) live ? show("live", "Live", "Tap to listen") : show("wait", "Not live yet", "Tap to listen as soon as it starts");
+    if (!wanted) live ? show("live", "live") : show("", "notLive");
   } catch {
-    if (!wanted) show("error", "Offline", offlineHint);
+    if (!wanted) show("error", signaling === "local" ? "unreachable" : "offline");
   }
 }
 
@@ -72,11 +86,11 @@ function start() {
   wanted = true;
   document.body.classList.add("playing");
   document.body.classList.remove("failed");
-  $("play").setAttribute("aria-label", "Stop");
+  setPlayLabel();
   unlockAudio();
   keepAwake();
   if ("mediaSession" in navigator) {
-    navigator.mediaSession.metadata = new MediaMetadata({ title: "AudioTrackCast live", artist: "AudioTrackCast" });
+    navigator.mediaSession.metadata = new MediaMetadata({ title: "AudioTrackCast", artist: "CYLVESTER" });
   }
   reconnectDelay = 1000;
   signaling === "local" ? connectLocal() : connect();
@@ -85,8 +99,8 @@ function start() {
 
 function stop() {
   wanted = false;
-  document.body.classList.remove("playing", "failed");
-  $("play").setAttribute("aria-label", "Play");
+  document.body.classList.remove("playing", "failed", "waiting");
+  setPlayLabel();
   clearTimeout(reconnectTimer);
   clearInterval(statsTimer);
   clearInterval(liveTimer);
@@ -101,7 +115,6 @@ function stop() {
   player.srcObject = null;
   wakeLock?.release().catch(() => {});
   wakeLock = null;
-  $("stats").textContent = "";
   pollStatus();
 }
 
@@ -112,7 +125,7 @@ function send(message) {
 }
 
 function connect() {
-  show("wait", "Connecting…");
+  show("wait", "connecting");
   ws = new WebSocket(`${wsBase}/ws/listen/${listenId}`);
   ws.onmessage = (event) => onSignal(JSON.parse(event.data));
   ws.onclose = (event) => {
@@ -120,11 +133,11 @@ function connect() {
     closePeer();
     if (!wanted) return;
     if (event.code === 4029) {
-      show("error", "Stream is full", "Too many listeners right now");
+      show("error", "full");
       document.body.classList.add("failed");
       return;
     }
-    show("wait", "Reconnecting…");
+    show("wait", "connecting");
     reconnectTimer = setTimeout(connect, reconnectDelay);
     reconnectDelay = Math.min(reconnectDelay * 2, 10000);
   };
@@ -135,20 +148,20 @@ async function onSignal(message) {
     case "welcome":
       reconnectDelay = 1000;
       if (message.iceServers?.length) iceServers = message.iceServers;
-      message.live ? show("wait", "Connecting to stream…") : show("wait", "Waiting for the stream to start…");
+      message.live ? show("wait", "connecting") : show("wait", "notLive");
       break;
     case "live":
-      show("wait", "Connecting to stream…");
+      show("wait", "connecting");
       break;
     case "ended":
       closePeer();
-      show("wait", "Stream paused", "Playback resumes automatically");
+      show("wait", "paused");
       break;
     case "signal":
       await onPeerSignal(message.data);
       break;
     case "error":
-      if (message.code === "full") show("error", "Stream is full", "Too many listeners right now");
+      if (message.code === "full") show("error", "full");
       break;
   }
 }
@@ -195,26 +208,26 @@ async function connectLocal() {
   if (!wanted) return;
   clearTimeout(reconnectTimer);
   leaveLocal();
-  if (!pc) show("wait", "Connecting…");
+  if (!pc) show("wait", "connecting");
 
   let response;
   try {
     response = await post(`/api/session/${listenId}`);
   } catch {
     if (!wanted) return;
-    show("error", "Can't reach the computer", "Same Wi-Fi as the computer? Retrying…");
+    show("error", "unreachable");
     scheduleLocal(3000);
     return;
   }
   if (!wanted) return;
   if (response.status === 429) {
-    show("error", "Stream is full", "Too many listeners right now");
+    show("error", "full");
     document.body.classList.add("failed");
     return;
   }
   if (!response.ok) {
     // Not transmitting yet: try again shortly.
-    show("wait", "Waiting for the stream to start…");
+    show("wait", "notLive");
     scheduleLocal(2000);
     return;
   }
@@ -234,7 +247,7 @@ async function connectLocal() {
   } catch {
     if (!wanted) return;
     closePeer();
-    show("wait", "Reconnecting…");
+    show("wait", "connecting");
     scheduleLocal(2000);
     return;
   }
@@ -259,14 +272,14 @@ async function checkLocalLive() {
 function pauseLocal() {
   localPeer = null; // the plugin already dropped this session
   closePeer();
-  show("wait", "Stream paused", "Playback resumes automatically");
+  show("wait", "paused");
   scheduleLocal(2000);
 }
 
 function lostComputer() {
   localPeer = null;
   closePeer();
-  show("error", "Can't reach the computer", "Same Wi-Fi as the computer? Retrying…");
+  show("error", "unreachable");
   scheduleLocal(3000);
 }
 
@@ -297,7 +310,7 @@ function createPeer() {
   pc.ontrack = (event) => {
     const stream = event.streams[0] || new MediaStream([event.track]);
     player.srcObject = stream;
-    player.play().catch(() => show("wait", "Tap play again", "Your browser blocked playback"));
+    player.play().catch(() => show("error", "tapAgain"));
   };
   pc.onicecandidate = (event) => {
     if (event.candidate?.candidate) {
@@ -309,9 +322,9 @@ function createPeer() {
     if (state === "connected") {
       clearTimeout(connectTimeout);
       document.body.classList.remove("failed");
-      show("live", "Live");
+      show("live", "live");
     } else if (state === "disconnected") {
-      show("wait", "Connection unstable…");
+      show("wait", "unstable");
     } else if (state === "failed") {
       failDirect();
     }
@@ -334,10 +347,8 @@ async function failDirect() {
     } catch {
       return lostComputer();
     }
-    show("error", "Could not connect", "Phone and computer must be on the same Wi-Fi. Guest networks often block this.");
-  } else {
-    show("error", "Could not connect", "Your network blocks direct connections. Try Wi-Fi or mobile data instead.");
   }
+  show("error", "failed");
   document.body.classList.add("failed");
 }
 
@@ -386,9 +397,8 @@ async function updateStats() {
     bufferMs: Math.round(bufferMs),
     audioLevel: inbound.audioLevel ?? null,
   };
+  // For diagnostics (browser console); nothing technical is shown on the page.
   window.audioTrackCastStats = stats;
-  const mode = stats.channels === 2 ? "stereo" : stats.channels === 1 ? "mono" : "";
-  $("stats").textContent = `${mode} · buffer ${stats.bufferMs} ms · lost ${stats.packetsLost}`;
 }
 
 // --- Wiring -----------------------------------------------------------------
@@ -404,14 +414,17 @@ $("retry").addEventListener("click", () => {
 // Tell the plugin when the page goes away, so the listener count is right.
 window.addEventListener("pagehide", leaveLocal);
 document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible") return;
   // The OS releases the wake lock when the page is hidden; take it again.
-  if (wanted && document.visibilityState === "visible" && (!wakeLock || wakeLock.released)) keepAwake();
+  if (wanted && (!wakeLock || wakeLock.released)) keepAwake();
+  pollStatus();
 });
 
 if (!listenId) {
-  show("error", "Invalid link", "Scan the QR code again");
+  show("error", "invalid");
   $("play").disabled = true;
 } else {
+  setPlayLabel();
   pollStatus();
-  statusTimer = setInterval(pollStatus, 5000);
+  statusTimer = setInterval(pollStatus, 15000);
 }

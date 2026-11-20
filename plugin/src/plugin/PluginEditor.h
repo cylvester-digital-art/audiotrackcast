@@ -3,11 +3,20 @@
 
 #include "PluginProcessor.h"
 #include "QrCodeView.h"
+#include "Strings.h"
+#include "Theme.h"
+#include "Widgets.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+// The plugin window, in four areas:
+//   LEVEL       input meter with clip indicator
+//   STREAM      transmit switch, status, listeners, quality
+//   CONNECTION  Local network or Internet, and its settings
+//   ACCESS      QR code, link, copy, open, save QR, new link
 class AudioTrackCastEditor : public juce::AudioProcessorEditor,
-                             private juce::Timer
+                             private juce::Timer,
+                             private juce::ChangeListener
 {
 public:
     explicit AudioTrackCastEditor (AudioTrackCastProcessor&);
@@ -18,50 +27,57 @@ public:
 
 private:
     void timerCallback() override;
+    void changeListenerCallback (juce::ChangeBroadcaster*) override; // language
+    void applyLanguage();
     void refresh();
     void commitServer();
     void commitPassword();
     void commitPort();
     void updateModeControls();
-    void updateAddressList();
+    void updateAddressList (bool force = false);
     void confirmNewLink();
+    void saveQrCode();
+    void paintHeading (juce::Graphics&, ui::Text, juce::Rectangle<int> area) const;
 
     AudioTrackCastProcessor& audioTrackCastProcessor;
+    ui::LookAndFeel lookAndFeel;
 
-    QrCodeView qr;
-    juce::Label linkLabel;
-    juce::TextButton copyButton { "Copy link" };
-    juce::TextButton openButton { "Open" };
-    juce::ToggleButton transmitButton { "Transmit" };
-    juce::ComboBox bitrateBox;
+    ui::LanguageSwitch languageSwitch;
+    ui::LevelMeter meter;
 
-    juce::Label modeLabel { {}, "Mode" };
-    juce::ComboBox modeBox;
+    // Stream
+    ui::ToggleSwitch transmitSwitch;
+    ui::SegmentedControl bitrateControl;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> transmitAttachment;
+    std::unique_ptr<juce::ParameterAttachment> bitrateAttachment;
 
-    // Internet mode
-    juce::Label relayLabel { {}, "Relay" };
-    juce::TextEditor relayEditor;
-    juce::Label passwordLabel { {}, "Password" };
-    juce::TextEditor passwordEditor;
-
-    // Local mode
-    juce::Label addressLabel { {}, "Network" };
-    juce::ComboBox addressBox;
-    juce::Label portLabel { {}, "Port" };
+    // Connection
+    ui::SegmentedControl modeControl;
+    juce::TextEditor relayEditor, passwordEditor;     // Internet
+    juce::ComboBox addressBox;                        // Local
     juce::TextEditor portEditor;
     std::vector<audiotrackcast::LanAddress> shownAddresses;
     juce::String shownSelection;
-    juce::TextButton newLinkButton { "New link" };
 
-    // Created after the combo box has its items.
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment> transmitAttachment;
-    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> bitrateAttachment;
+    // Access
+    QrCodeView qr;
+    juce::Label linkLabel;
+    juce::TextButton copyButton, openButton, saveQrButton, newLinkButton;
+    std::unique_ptr<juce::FileChooser> fileChooser;
 
+    ui::LogoLink logoLink;
+
+    // Status, drawn in paint()
+    enum class Tone { neutral, good, live, problem };
     juce::String statusText;
-    juce::Colour statusColour;
-    float level = 0.0f;
+    Tone statusTone = Tone::neutral;
+    int listeners = 0;
+    int connecting = 0;
 
-    juce::Rectangle<int> statusArea, meterArea;
+    // Layout, set in resized()
+    juce::Rectangle<int> levelHeading, streamHeading, connectionHeading, accessHeading;
+    juce::Rectangle<int> statusArea, listenersArea, qualityLabel, fieldLabels;
+    int dividerA = 0, dividerB = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AudioTrackCastEditor)
 };
