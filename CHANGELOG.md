@@ -6,6 +6,14 @@ User-visible changes to AudioTrackCast. Versions follow
 
 ## Unreleased
 
+- **Presets:** save the link and settings under a name, load, delete, export
+  and import them in the plugin, to reuse links (and printed QR codes) across
+  projects and computers.
+- Local mode: if the chosen port is taken by another program, the next free
+  port is now really used (it failed before).
+- Plugin window: larger text and window for clearer text on non-Retina
+  screens.
+
 - New design in the CYLVESTER CI for the plugin window and the listener page:
   dark first, one accent colour, Zalando Sans Expanded and Atkinson
   Hyperlegible Next.

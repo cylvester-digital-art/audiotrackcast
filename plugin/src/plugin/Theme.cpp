@@ -96,7 +96,7 @@ void LookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& button,
 
 juce::Font LookAndFeel::getTextButtonFont (juce::TextButton&, int)
 {
-    return bodyFont (13.0f);
+    return bodyFont (15.0f);
 }
 
 void LookAndFeel::fillTextEditorBackground (juce::Graphics& g, int width, int height, juce::TextEditor& editor)
@@ -132,7 +132,7 @@ void LookAndFeel::drawComboBox (juce::Graphics& g, int width, int height, bool, 
 
 juce::Font LookAndFeel::getComboBoxFont (juce::ComboBox&)
 {
-    return bodyFont (13.0f);
+    return bodyFont (15.0f);
 }
 
 void LookAndFeel::positionComboBoxText (juce::ComboBox& box, juce::Label& label)
@@ -150,21 +150,21 @@ void LookAndFeel::drawPopupMenuBackground (juce::Graphics& g, int width, int hei
 
 juce::Font LookAndFeel::getPopupMenuFont()
 {
-    return bodyFont (14.0f);
+    return bodyFont (16.0f);
 }
 
 juce::Font LookAndFeel::getAlertWindowTitleFont()
 {
-    return headingFont (13.0f);
+    return headingFont (14.0f);
 }
 
 juce::Font LookAndFeel::getAlertWindowMessageFont()
 {
-    return bodyFont (14.0f);
+    return bodyFont (16.0f);
 }
 
 juce::Font LookAndFeel::getAlertWindowFont()
 {
-    return bodyFont (14.0f);
+    return bodyFont (16.0f);
 }
 } // namespace ui

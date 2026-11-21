@@ -50,7 +50,9 @@ its own link.
   under **Network**.
 - **The link changes:** the computer's address can change when it reconnects
   to Wi-Fi, and printed QR codes then stop working. Give the computer a fixed
-  address in your router (often called *DHCP reservation*).
+  address in your router (often called *DHCP reservation*). Save the setup as
+  a **preset**: when you load it and the computer's address differs from the
+  one in the preset's link, the plugin tells you.
 
 ## Differences from Internet mode
 

@@ -44,7 +44,7 @@ void QrCodeView::paint (juce::Graphics& g)
         g.setColour (ui::colour::faint);
         g.drawRoundedRectangle (area.reduced (0.5f), 6.0f, 1.0f);
         g.setColour (ui::colour::soft);
-        g.setFont (ui::bodyFont (13.0f));
+        g.setFont (ui::bodyFont (15.0f));
         g.drawFittedText (placeholder, area.reduced (16.0f).toNearestInt(), juce::Justification::centred, 4);
         return;
     }

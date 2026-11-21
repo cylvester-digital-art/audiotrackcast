@@ -12,6 +12,7 @@
 #include <httplib.h>
 
 #include "core/NetworkAddresses.h"
+#include "core/Preset.h"
 #include "core/StreamEngine.h"
 #include "core/StreamKey.h"
 
@@ -135,6 +136,55 @@ bool localModeTest()
     const auto refused = client.Post (base, "", "application/json");
     ok &= check ("local paused", status && ! (bool) juce::JSON::parse (juce::String (status->body))["live"]
                                      && refused && refused->status == 404);
+
+    // Port taken by another program (e.g. the DAW): the next free one is used.
+    {
+        httplib::Server blocker;
+        const bool blocked = blocker.bind_to_port ("0.0.0.0", 47896);
+        Broadcaster next;
+        next.startLocal (juce::String (generatePublishKey().substring (0, 22)), 47896, true, 128000);
+        ok &= check ("local next free port", blocked && next.getStatus().localPort == 47897);
+        blocker.stop();
+    }
+    return ok;
+}
+
+// Presets: a saved preset brings back exactly the same link and settings.
+bool presetTest()
+{
+    const juce::TemporaryFile folder;
+    const PresetStore store (folder.getFile());
+
+    Preset preset;
+    preset.name = juce::String::fromUTF8 ("Bühne / Links");
+    preset.key = generatePublishKey();
+    preset.local = false;
+    preset.server = "https://relay.example.com";
+    preset.password = "p\"w";
+    preset.localPort = 47801;
+    preset.localAddress = "192.168.1.20";
+    preset.linkAddress = "192.168.1.20";
+    preset.bitrateKbps = 192;
+
+    auto mutableStore = store;
+    bool ok = check ("preset save", mutableStore.save (preset) && mutableStore.list().size() == 1);
+    const auto loaded = store.find (juce::String::fromUTF8 ("BüHNE / LINKS")); // names match ignoring (ASCII) case
+    ok &= check ("preset load", loaded && loaded->sameSettings (preset) && loaded->name == preset.name
+                                    && listenIdForKey (loaded->key) == listenIdForKey (preset.key));
+    ok &= check ("preset by key", store.findByKey (preset.key).has_value());
+
+    auto renamed = preset;
+    renamed.bitrateKbps = 64;
+    renamed.name = juce::String::fromUTF8 ("bühne / links"); // same name, other case: replaced
+    ok &= check ("preset replace", mutableStore.save (renamed) && mutableStore.list().size() == 1
+                                       && mutableStore.list().front().bitrateKbps == 64);
+
+    const bool rejected = ! Preset::fromJson ("{\"format\":\"audiotrackcast-preset\",\"version\":1,\"name\":\"x\",\"key\":\"short\"}")
+                       && ! Preset::fromJson ("not json") && ! Preset::fromJson ("{}");
+    ok &= check ("preset validation", rejected);
+
+    ok &= check ("preset delete", mutableStore.remove (preset.name) && mutableStore.list().empty());
+    folder.getFile().deleteRecursively();
     return ok;
 }
 
@@ -153,8 +203,9 @@ int selfTest()
               << "key generation: " << (keyOk ? "ok" : "FAILED") << "\n"
               << "publish url: " << (urlOk ? "ok" : "FAILED") << "\n"
               << "connect code: " << (codeOk ? "ok" : "FAILED") << "\n";
+    const bool presetOk = presetTest();
     const bool localOk = localModeTest();
-    return id == "sHAUd-vlpW0nbiqTD1AO4Q" && keyOk && urlOk && codeOk && localOk ? 0 : 1;
+    return id == "sHAUd-vlpW0nbiqTD1AO4Q" && keyOk && urlOk && codeOk && presetOk && localOk ? 0 : 1;
 }
 } // namespace
 

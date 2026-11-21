@@ -2,6 +2,7 @@
 #pragma once
 
 #include "core/NetworkAddresses.h"
+#include "core/Preset.h"
 #include "core/StreamEngine.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -59,6 +60,13 @@ public:
     void setPassword (const juce::String& newPassword);
     void createNewLink();
 
+    // Presets: the current link and settings under a name, and back.
+    audiotrackcast::Preset makePreset (const juce::String& name) const;
+    void applyPreset (const audiotrackcast::Preset&);
+    juce::String getKey() const { return key; }
+    juce::String getPresetName() const { return presetName; } // last saved or loaded here
+    void setPresetName (const juce::String& name) { presetName = name; }
+
     // The DAW's name for the track the plugin is on, if the host tells it.
     void updateTrackProperties (const TrackProperties& properties) override;
     juce::String getTrackName() const;
@@ -83,6 +91,7 @@ private:
     bool localMode = true;
     int localPort = 47800;
     juce::String localAddress;
+    juce::String presetName;
 
     std::vector<audiotrackcast::LanAddress> lanAddresses;
 

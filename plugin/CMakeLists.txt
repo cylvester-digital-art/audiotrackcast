@@ -49,6 +49,7 @@ include(cmake/Dependencies.cmake)
 # Shared streaming code, compiled into the plugin and the dev tools.
 set(AUDIOTRACKCAST_CORE_SOURCES
     src/core/StreamKey.cpp
+    src/core/Preset.cpp
     src/core/OpusStreamEncoder.cpp
     src/core/PeerHub.cpp
     src/core/RelayLink.cpp

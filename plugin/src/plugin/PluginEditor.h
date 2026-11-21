@@ -9,7 +9,10 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
-// The plugin window, in four areas:
+// The plugin window:
+//   PRESET      saved streaming setups (link + settings): load, save, delete,
+//               export, import
+// and four areas:
 //   LEVEL       input meter with clip indicator
 //   STREAM      transmit switch, status, listeners, quality
 //   CONNECTION  Local network or Internet, and its settings
@@ -39,6 +42,22 @@ private:
     void saveQrCode();
     void paintHeading (juce::Graphics&, ui::Text, juce::Rectangle<int> area) const;
 
+    // Presets
+    void reloadPresets();
+    void updatePresetBox();
+    void presetChosen();
+    void requestLoad (const audiotrackcast::Preset&);
+    void loadPreset (const audiotrackcast::Preset&);
+    void checkPresetAddress (const audiotrackcast::Preset&);
+    void savePreset();
+    void storePreset (const juce::String& name);
+    void deletePreset();
+    void exportPreset();
+    void importPreset();
+    void syncFieldsFromProcessor();
+    std::optional<audiotrackcast::Preset> selectedPreset() const;
+    void showMessage (const juce::String& title, const juce::String& text);
+
     AudioTrackCastProcessor& audioTrackCastProcessor;
     ui::LookAndFeel lookAndFeel;
 
@@ -67,6 +86,15 @@ private:
 
     ui::LogoLink logoLink;
 
+    // Presets
+    audiotrackcast::PresetStore presetStore;
+    std::vector<audiotrackcast::Preset> presets;
+    juce::ComboBox presetBox;
+    juce::TextButton savePresetButton, deletePresetButton, exportPresetButton, importPresetButton;
+    std::unique_ptr<juce::AlertWindow> nameDialog;
+    juce::String shownPresetState;
+    int ticksUntilPresetReload = 0;
+
     // Status, drawn in paint()
     enum class Tone { neutral, good, live, problem };
     juce::String statusText;
@@ -75,7 +103,7 @@ private:
     int connecting = 0;
 
     // Layout, set in resized()
-    juce::Rectangle<int> levelHeading, streamHeading, connectionHeading, accessHeading;
+    juce::Rectangle<int> presetHeading, levelHeading, streamHeading, connectionHeading, accessHeading;
     juce::Rectangle<int> statusArea, listenersArea, qualityLabel, fieldLabels;
     int dividerA = 0, dividerB = 0;
 

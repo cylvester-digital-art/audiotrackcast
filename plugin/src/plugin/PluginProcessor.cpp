@@ -151,6 +151,43 @@ void AudioTrackCastProcessor::createNewLink()
     applyConfig();
 }
 
+audiotrackcast::Preset AudioTrackCastProcessor::makePreset (const juce::String& name) const
+{
+    audiotrackcast::Preset preset;
+    preset.name = name.trim();
+    preset.key = key;
+    preset.local = localMode;
+    preset.server = server;
+    preset.password = password;
+    preset.localPort = localPort;
+    preset.localAddress = localAddress;
+    preset.linkAddress = localMode ? getEffectiveAddress() : juce::String();
+    const auto index = juce::jlimit (0, (int) std::size (bitrates) - 1, (int) parameters.getRawParameterValue ("bitrate")->load());
+    preset.bitrateKbps = bitrates[index] / 1000;
+    return preset;
+}
+
+void AudioTrackCastProcessor::applyPreset (const audiotrackcast::Preset& preset)
+{
+    key = preset.key;
+    localMode = preset.local;
+    server = preset.server;
+    password = preset.password;
+    localPort = juce::jlimit (1024, 65535, preset.localPort);
+    localAddress = preset.localAddress;
+    presetName = preset.name;
+
+    // Nearest available quality.
+    int index = 0;
+    for (int i = 0; i < (int) std::size (bitrates); ++i)
+        if (std::abs (bitrates[i] / 1000 - preset.bitrateKbps) < std::abs (bitrates[index] / 1000 - preset.bitrateKbps))
+            index = i;
+    if (auto* parameter = parameters.getParameter ("bitrate"))
+        parameter->setValueNotifyingHost (parameter->convertTo0to1 ((float) index));
+
+    applyConfig();
+}
+
 void AudioTrackCastProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
     auto state = parameters.copyState();
@@ -160,6 +197,7 @@ void AudioTrackCastProcessor::getStateInformation (juce::MemoryBlock& destData)
     state.setProperty ("mode", localMode ? "local" : "internet", nullptr);
     state.setProperty ("localPort", localPort, nullptr);
     state.setProperty ("localAddress", localAddress, nullptr);
+    state.setProperty ("preset", presetName, nullptr);
     if (auto xml = state.createXml())
         copyXmlToBinary (*xml, destData);
 }
@@ -179,6 +217,7 @@ void AudioTrackCastProcessor::setStateInformation (const void* data, int sizeInB
     localMode = mode.isNotEmpty() ? mode == "local" : server.isEmpty();
     localPort = juce::jlimit (1024, 65535, (int) state.getProperty ("localPort", 47800));
     localAddress = state.getProperty ("localAddress").toString();
+    presetName = state.getProperty ("preset").toString();
     parameters.replaceState (state);
     applyConfig();
 }

@@ -9,12 +9,13 @@ namespace colour = ui::colour;
 
 namespace
 {
-constexpr int width = 760;
-constexpr int height = 440;
-constexpr int margin = 24;
-constexpr int headerHeight = 54;
-constexpr int footerHeight = 50;
-constexpr int fieldHeight = 30;
+constexpr int width = 840;
+constexpr int height = 566;
+constexpr int margin = 28;
+constexpr int headerHeight = 60;
+constexpr int presetHeight = 60;
+constexpr int footerHeight = 56;
+constexpr int fieldHeight = 34;
 
 juce::StringArray bitrateLabels()
 {
@@ -26,7 +27,7 @@ juce::StringArray bitrateLabels()
 
 void styleField (juce::TextEditor& editor)
 {
-    editor.setFont (ui::bodyFont (14.0f));
+    editor.setFont (ui::bodyFont (16.0f));
     editor.setIndents (9, 0);
     editor.setJustification (juce::Justification::centredLeft);
 }
@@ -100,7 +101,7 @@ AudioTrackCastEditor::AudioTrackCastEditor (AudioTrackCastProcessor& p)
 
     // Access
     addAndMakeVisible (qr);
-    linkLabel.setFont (ui::bodyFont (12.0f));
+    linkLabel.setFont (ui::bodyFont (13.5f));
     linkLabel.setColour (juce::Label::textColourId, colour::soft);
     linkLabel.setJustificationType (juce::Justification::topLeft);
     linkLabel.setMinimumHorizontalScale (1.0f);
@@ -120,6 +121,17 @@ AudioTrackCastEditor::AudioTrackCastEditor (AudioTrackCastProcessor& p)
     newLinkButton.onClick = [this] { confirmNewLink(); };
     for (auto* button : { &copyButton, &openButton, &saveQrButton, &newLinkButton })
         addAndMakeVisible (button);
+
+    // Presets
+    presetBox.onChange = [this] { presetChosen(); };
+    addAndMakeVisible (presetBox);
+    savePresetButton.onClick = [this] { savePreset(); };
+    deletePresetButton.onClick = [this] { deletePreset(); };
+    exportPresetButton.onClick = [this] { exportPreset(); };
+    importPresetButton.onClick = [this] { importPreset(); };
+    for (auto* button : { &savePresetButton, &deletePresetButton, &exportPresetButton, &importPresetButton })
+        addAndMakeVisible (button);
+    reloadPresets();
 
     ui::Language::get().addChangeListener (this);
     setSize (width, height);
@@ -149,6 +161,12 @@ void AudioTrackCastEditor::applyLanguage()
     openButton.setButtonText (tr (Text::open));
     saveQrButton.setButtonText (tr (Text::saveQr));
     newLinkButton.setButtonText (tr (Text::newLink));
+    savePresetButton.setButtonText (tr (Text::save));
+    deletePresetButton.setButtonText (tr (Text::remove));
+    exportPresetButton.setButtonText (tr (Text::exportPreset));
+    importPresetButton.setButtonText (tr (Text::importPreset));
+    shownPresetState.clear();
+    updatePresetBox();
     updateModeControls();
     updateAddressList (true);
     refresh();
@@ -282,6 +300,11 @@ void AudioTrackCastEditor::refresh()
 {
     updateAddressList();
 
+    // Other windows or the Finder may change the preset files.
+    if (--ticksUntilPresetReload <= 0)
+        reloadPresets();
+    updatePresetBox();
+
     const auto url = audioTrackCastProcessor.getListenUrl();
     const bool local = audioTrackCastProcessor.isLocalMode();
     qr.setText (url);
@@ -362,7 +385,7 @@ void AudioTrackCastEditor::refresh()
 void AudioTrackCastEditor::paintHeading (juce::Graphics& g, Text heading, juce::Rectangle<int> area) const
 {
     g.setColour (colour::soft);
-    g.setFont (ui::headingFont (10.0f));
+    g.setFont (ui::headingFont (12.0f));
     g.drawText (tr (heading), area, juce::Justification::centredLeft);
 }
 
@@ -372,14 +395,17 @@ void AudioTrackCastEditor::paint (juce::Graphics& g)
 
     // Header
     g.setColour (colour::strong);
-    g.setFont (ui::headingFont (15.0f));
+    g.setFont (ui::headingFont (18.0f));
     g.drawText ("AUDIOTRACKCAST", margin, 0, 320, headerHeight, juce::Justification::centredLeft);
     g.setColour (colour::line);
     g.drawHorizontalLine (headerHeight, 0.0f, (float) width);
     g.drawHorizontalLine (height - footerHeight, 0.0f, (float) width);
-    g.drawVerticalLine (dividerA, (float) headerHeight, (float) (height - footerHeight));
-    g.drawVerticalLine (dividerB, (float) headerHeight, (float) (height - footerHeight));
+    g.drawVerticalLine (dividerA, (float) (headerHeight + presetHeight), (float) (height - footerHeight));
+    g.drawVerticalLine (dividerB, (float) (headerHeight + presetHeight), (float) (height - footerHeight));
 
+    paintHeading (g, Text::preset, presetHeading);
+    g.setColour (colour::line);
+    g.drawHorizontalLine (headerHeight + presetHeight, 0.0f, (float) width);
     paintHeading (g, Text::level, levelHeading);
     paintHeading (g, Text::stream, streamHeading);
     paintHeading (g, Text::connection, connectionHeading);
@@ -397,27 +423,27 @@ void AudioTrackCastEditor::paint (juce::Graphics& g)
     }
     status.removeFromLeft (10);
     g.setColour (statusTone == Tone::neutral ? colour::soft : colour::strong);
-    g.setFont (ui::bodyFont (15.0f));
+    g.setFont (ui::bodyFont (17.0f));
     g.drawFittedText (statusText, status, juce::Justification::centredLeft, 2);
 
     // Listener count, like a counter on a broadcast desk
     auto counter = listenersArea;
     g.setColour (listeners > 0 ? colour::white : colour::soft);
-    g.setFont (ui::bodyFont (30.0f));
-    g.drawText (juce::String (listeners), counter.removeFromTop (32), juce::Justification::centredRight);
+    g.setFont (ui::bodyFont (34.0f));
+    g.drawText (juce::String (listeners), counter.removeFromTop (36), juce::Justification::centredRight);
     g.setColour (colour::soft);
-    g.setFont (ui::bodyFont (11.0f));
+    g.setFont (ui::bodyFont (13.0f));
     auto caption = tr (Text::listeners);
     if (connecting > 0)
         caption << "  +" << tr (Text::connectingListeners).replace ("%d", juce::String (connecting));
     g.drawText (caption, counter, juce::Justification::topRight);
 
     // Field captions
-    g.setFont (ui::bodyFont (11.0f));
+    g.setFont (ui::bodyFont (13.0f));
     g.drawText (tr (Text::quality), qualityLabel, juce::Justification::bottomLeft);
     const bool local = audioTrackCastProcessor.isLocalMode();
     auto captions = fieldLabels;
-    const auto first = captions.removeFromLeft (fieldLabels.getWidth() - 106);
+    const auto first = captions.removeFromLeft (fieldLabels.getWidth() - 122);
     g.drawText (tr (local ? Text::network : Text::relay), first, juce::Justification::bottomLeft);
     captions.removeFromLeft (10);
     g.drawText (tr (local ? Text::port : Text::password), captions, juce::Justification::bottomLeft);
@@ -432,66 +458,372 @@ void AudioTrackCastEditor::resized()
     auto header = juce::Rectangle<int> (0, 0, width, headerHeight).reduced (margin, 0);
     languageSwitch.setBounds (header.removeFromRight (languageSwitch.getIdealWidth() + 4).withSizeKeepingCentre (languageSwitch.getIdealWidth() + 4, 28));
 
-    logoLink.setBounds (width - margin - 124, height - footerHeight + 9, 124, 32);
+    logoLink.setBounds (width - margin - 140, height - footerHeight + 9, 140, 38);
 
-    auto body = juce::Rectangle<int> (0, headerHeight, width, height - headerHeight - footerHeight).reduced (margin, 18);
+    // PRESET row
+    auto presetRow = juce::Rectangle<int> (0, headerHeight, width, presetHeight).reduced (margin, 12);
+    presetHeading = presetRow.removeFromLeft (100);
+    for (auto* button : { &importPresetButton, &exportPresetButton, &deletePresetButton, &savePresetButton })
+    {
+        button->setBounds (presetRow.removeFromRight (96));
+        presetRow.removeFromRight (8);
+    }
+    presetRow.removeFromRight (4);
+    presetBox.setBounds (presetRow);
+
+    auto body = juce::Rectangle<int> (0, headerHeight + presetHeight, width, height - headerHeight - presetHeight - footerHeight).reduced (margin, 18);
 
     // LEVEL
-    auto level = body.removeFromLeft (70);
-    levelHeading = level.removeFromTop (14);
-    level.removeFromTop (14);
+    auto level = body.removeFromLeft (84);
+    levelHeading = level.removeFromTop (16);
+    level.removeFromTop (16);
     meter.setBounds (level);
     body.removeFromLeft (20);
     dividerA = body.getX();
     body.removeFromLeft (20);
 
     // ACCESS (right)
-    auto access = body.removeFromRight (236);
+    auto access = body.removeFromRight (272);
     body.removeFromRight (20);
     dividerB = body.getRight();
     body.removeFromRight (20);
-    accessHeading = access.removeFromTop (14);
-    access.removeFromTop (14);
-    const int qrSize = 170;
+    accessHeading = access.removeFromTop (16);
+    access.removeFromTop (16);
+    const int qrSize = 190;
     qr.setBounds (access.removeFromTop (qrSize).withWidth (qrSize));
     access.removeFromTop (10);
-    linkLabel.setBounds (access.removeFromTop (30));
+    linkLabel.setBounds (access.removeFromTop (36));
     access.removeFromTop (6);
     const int buttonWidth = (access.getWidth() - 8) / 2;
-    auto row = access.removeFromTop (28);
+    auto row = access.removeFromTop (32);
     copyButton.setBounds (row.removeFromLeft (buttonWidth));
     openButton.setBounds (row.removeFromRight (buttonWidth));
     access.removeFromTop (8);
-    row = access.removeFromTop (28);
+    row = access.removeFromTop (32);
     saveQrButton.setBounds (row.removeFromLeft (buttonWidth));
     newLinkButton.setBounds (row.removeFromRight (buttonWidth));
 
     // STREAM (middle, top)
     auto middle = body;
-    streamHeading = middle.removeFromTop (14);
+    streamHeading = middle.removeFromTop (16);
     middle.removeFromTop (12);
-    auto streamRow = middle.removeFromTop (48);
-    listenersArea = streamRow.removeFromRight (120);
-    transmitSwitch.setBounds (streamRow.removeFromTop (30).withWidth (180));
-    statusArea = juce::Rectangle<int> (middle.getX(), middle.getY() + 2, middle.getWidth(), 22);
-    middle.removeFromTop (28);
-    qualityLabel = middle.removeFromTop (18);
+    auto streamRow = middle.removeFromTop (54);
+    listenersArea = streamRow.removeFromRight (140);
+    transmitSwitch.setBounds (streamRow.removeFromTop (34).withWidth (200));
+    statusArea = juce::Rectangle<int> (middle.getX(), middle.getY() + 2, middle.getWidth(), 26);
+    middle.removeFromTop (34);
+    qualityLabel = middle.removeFromTop (20);
     middle.removeFromTop (4);
     bitrateControl.setBounds (middle.removeFromTop (fieldHeight));
 
     // CONNECTION (middle, bottom)
     middle.removeFromTop (22);
-    connectionHeading = middle.removeFromTop (14);
+    connectionHeading = middle.removeFromTop (16);
     middle.removeFromTop (12);
     modeControl.setBounds (middle.removeFromTop (fieldHeight));
     middle.removeFromTop (4);
-    fieldLabels = middle.removeFromTop (18);
+    fieldLabels = middle.removeFromTop (20);
     middle.removeFromTop (4);
     auto fields = middle.removeFromTop (fieldHeight);
-    const auto second = fields.removeFromRight (96);
+    const auto second = fields.removeFromRight (112);
     fields.removeFromRight (10);
     addressBox.setBounds (fields);
     relayEditor.setBounds (fields);
     portEditor.setBounds (second);
     passwordEditor.setBounds (second);
+}
+
+// --- Presets -------------------------------------------------------------------
+
+void AudioTrackCastEditor::reloadPresets()
+{
+    presets = presetStore.list();
+    ticksUntilPresetReload = 30;
+}
+
+std::optional<audiotrackcast::Preset> AudioTrackCastEditor::selectedPreset() const
+{
+    const int index = presetBox.getSelectedId() - 2;
+    if (index >= 0 && index < (int) presets.size())
+        return presets[(size_t) index];
+    return std::nullopt;
+}
+
+// Shows the preset this track uses, marked when its settings changed since.
+void AudioTrackCastEditor::updatePresetBox()
+{
+    const auto current = audioTrackCastProcessor.getPresetName();
+    int selectedId = 1;
+    bool modified = false;
+    juce::String state = current + "|" + juce::String (ui::Language::get().index());
+    for (size_t i = 0; i < presets.size(); ++i)
+    {
+        state << "|" << presets[i].name;
+        if (presets[i].name.equalsIgnoreCase (current))
+        {
+            selectedId = (int) i + 2;
+            modified = ! presets[i].sameSettings (audioTrackCastProcessor.makePreset (current));
+        }
+    }
+    state << "|" << (modified ? "modified" : "");
+
+    deletePresetButton.setEnabled (selectedId > 1);
+    exportPresetButton.setEnabled (selectedId > 1);
+    if (state == shownPresetState && presetBox.getNumItems() > 0)
+        return;
+    shownPresetState = state;
+
+    presetBox.clear (juce::dontSendNotification);
+    presetBox.addItem (tr (Text::noPreset), 1);
+    for (size_t i = 0; i < presets.size(); ++i)
+    {
+        const int id = (int) i + 2;
+        presetBox.addItem (presets[i].name + (id == selectedId && modified ? juce::String::fromUTF8 ("  \xc2\xb7  ") + tr (Text::modified) : juce::String()), id);
+    }
+    presetBox.setSelectedId (selectedId, juce::dontSendNotification);
+}
+
+void AudioTrackCastEditor::presetChosen()
+{
+    const auto preset = selectedPreset();
+    if (! preset)
+    {
+        audioTrackCastProcessor.setPresetName ({});
+        updatePresetBox();
+        return;
+    }
+    if (preset->name.equalsIgnoreCase (audioTrackCastProcessor.getPresetName())
+        && preset->sameSettings (audioTrackCastProcessor.makePreset (preset->name)))
+        return;
+    requestLoad (*preset);
+}
+
+void AudioTrackCastEditor::requestLoad (const audiotrackcast::Preset& preset)
+{
+    // Same link: nothing to lose, load right away.
+    if (preset.key == audioTrackCastProcessor.getKey())
+    {
+        loadPreset (preset);
+        return;
+    }
+
+    auto text = tr (Text::loadText).replace ("%s", preset.name);
+    if (! presetStore.findByKey (audioTrackCastProcessor.getKey()))
+        text << "\n\n" << tr (Text::loadUnsaved);
+
+    auto options = juce::MessageBoxOptions()
+                       .withIconType (juce::MessageBoxIconType::NoIcon)
+                       .withTitle (tr (Text::loadTitle))
+                       .withMessage (text)
+                       .withButton (tr (Text::load))
+                       .withButton (tr (Text::cancel))
+                       .withAssociatedComponent (this);
+    juce::AlertWindow::showAsync (options, [safe = juce::Component::SafePointer (this), preset] (int result) {
+        if (safe == nullptr)
+            return;
+        if (result == 1)
+            safe->loadPreset (preset);
+        else
+        {
+            safe->shownPresetState.clear(); // back to the preset in use
+            safe->updatePresetBox();
+        }
+    });
+}
+
+void AudioTrackCastEditor::loadPreset (const audiotrackcast::Preset& preset)
+{
+    audioTrackCastProcessor.applyPreset (preset);
+    syncFieldsFromProcessor();
+    updateModeControls();
+    updateAddressList (true);
+    shownPresetState.clear();
+    refresh();
+    checkPresetAddress (preset);
+}
+
+void AudioTrackCastEditor::syncFieldsFromProcessor()
+{
+    relayEditor.setText (audioTrackCastProcessor.getServer(), false);
+    passwordEditor.setText (audioTrackCastProcessor.getPassword(), false);
+    portEditor.setText (juce::String (audioTrackCastProcessor.getLocalPort()), false);
+}
+
+// Local mode links contain the computer's address. Printed QR codes only work
+// if it is still the same.
+void AudioTrackCastEditor::checkPresetAddress (const audiotrackcast::Preset& preset)
+{
+    if (! preset.local || preset.linkAddress.isEmpty())
+        return;
+    const auto now = audioTrackCastProcessor.getEffectiveAddress();
+    if (now == preset.linkAddress)
+        return;
+    showMessage (tr (Text::addressChangedTitle),
+                 tr (Text::addressChangedText).replace ("%1", preset.linkAddress).replace ("%2", now.isEmpty() ? juce::String ("-") : now));
+}
+
+void AudioTrackCastEditor::savePreset()
+{
+    auto name = audioTrackCastProcessor.getPresetName();
+    if (name.isEmpty())
+        name = audioTrackCastProcessor.getTrackName();
+
+    nameDialog = std::make_unique<juce::AlertWindow> (tr (Text::savePresetTitle), juce::String(), juce::MessageBoxIconType::NoIcon, this);
+    nameDialog->setLookAndFeel (&lookAndFeel);
+    nameDialog->addTextEditor ("name", name, tr (Text::presetName));
+    if (auto* editor = nameDialog->getTextEditor ("name"))
+    {
+        editor->setFont (ui::bodyFont (16.0f));
+        editor->setInputRestrictions (60);
+    }
+    nameDialog->addButton (tr (Text::save), 1, juce::KeyPress (juce::KeyPress::returnKey));
+    nameDialog->addButton (tr (Text::cancel), 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    nameDialog->enterModalState (true, juce::ModalCallbackFunction::create ([safe = juce::Component::SafePointer (this)] (int result) {
+        if (safe == nullptr || safe->nameDialog == nullptr)
+            return;
+        const auto chosen = safe->nameDialog->getTextEditorContents ("name").trim();
+        juce::MessageManager::callAsync ([safe] {
+            if (safe != nullptr)
+                safe->nameDialog.reset();
+        });
+        if (result == 1 && chosen.isNotEmpty())
+            safe->storePreset (chosen);
+    }), false);
+}
+
+void AudioTrackCastEditor::storePreset (const juce::String& name)
+{
+    auto store = [safe = juce::Component::SafePointer (this), name] {
+        if (safe == nullptr)
+            return;
+        if (! safe->presetStore.save (safe->audioTrackCastProcessor.makePreset (name)))
+        {
+            safe->showMessage (tr (Text::savePresetTitle), tr (Text::saveFailed));
+            return;
+        }
+        safe->audioTrackCastProcessor.setPresetName (name);
+        safe->reloadPresets();
+        safe->updatePresetBox();
+    };
+
+    // Replacing a preset that holds another link loses that link here.
+    const auto existing = presetStore.find (name);
+    if (! existing || existing->key == audioTrackCastProcessor.getKey())
+    {
+        store();
+        return;
+    }
+    auto options = juce::MessageBoxOptions()
+                       .withIconType (juce::MessageBoxIconType::NoIcon)
+                       .withTitle (tr (Text::replaceTitle))
+                       .withMessage (tr (Text::replaceText).replace ("%s", existing->name))
+                       .withButton (tr (Text::replace))
+                       .withButton (tr (Text::cancel))
+                       .withAssociatedComponent (this);
+    juce::AlertWindow::showAsync (options, [store] (int result) {
+        if (result == 1)
+            store();
+    });
+}
+
+void AudioTrackCastEditor::deletePreset()
+{
+    const auto preset = selectedPreset();
+    if (! preset)
+        return;
+    auto options = juce::MessageBoxOptions()
+                       .withIconType (juce::MessageBoxIconType::NoIcon)
+                       .withTitle (tr (Text::deleteTitle))
+                       .withMessage (tr (Text::deleteText).replace ("%s", preset->name))
+                       .withButton (tr (Text::remove))
+                       .withButton (tr (Text::cancel))
+                       .withAssociatedComponent (this);
+    juce::AlertWindow::showAsync (options, [safe = juce::Component::SafePointer (this), name = preset->name] (int result) {
+        if (safe == nullptr || result != 1)
+            return;
+        safe->presetStore.remove (name);
+        if (safe->audioTrackCastProcessor.getPresetName().equalsIgnoreCase (name))
+            safe->audioTrackCastProcessor.setPresetName ({});
+        safe->reloadPresets();
+        safe->updatePresetBox();
+    });
+}
+
+void AudioTrackCastEditor::exportPreset()
+{
+    const auto preset = selectedPreset();
+    if (! preset)
+        return;
+    const auto suggested = juce::File::getSpecialLocation (juce::File::userDesktopDirectory)
+                               .getChildFile (juce::File::createLegalFileName (preset->name) + audiotrackcast::Preset::fileExtension);
+    fileChooser = std::make_unique<juce::FileChooser> (tr (Text::exportPreset), suggested, juce::String ("*") + audiotrackcast::Preset::fileExtension);
+    const auto flags = juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
+                     | juce::FileBrowserComponent::warnAboutOverwriting;
+    fileChooser->launchAsync (flags, [safe = juce::Component::SafePointer (this), preset = *preset] (const juce::FileChooser& chooser) {
+        const auto file = chooser.getResult();
+        if (file == juce::File() || safe == nullptr)
+            return;
+        if (! audiotrackcast::PresetStore::writeFile (preset, file.withFileExtension (audiotrackcast::Preset::fileExtension)))
+            safe->showMessage (tr (Text::exportPreset), tr (Text::saveFailed));
+    });
+}
+
+void AudioTrackCastEditor::importPreset()
+{
+    fileChooser = std::make_unique<juce::FileChooser> (tr (Text::importPreset),
+                                                       juce::File::getSpecialLocation (juce::File::userDesktopDirectory),
+                                                       juce::String ("*") + audiotrackcast::Preset::fileExtension);
+    const auto flags = juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles;
+    fileChooser->launchAsync (flags, [safe = juce::Component::SafePointer (this)] (const juce::FileChooser& chooser) {
+        const auto file = chooser.getResult();
+        if (file == juce::File() || safe == nullptr)
+            return;
+        const auto preset = audiotrackcast::PresetStore::readFile (file);
+        if (! preset)
+        {
+            safe->showMessage (tr (Text::importPreset), tr (Text::importFailed));
+            return;
+        }
+
+        auto addAndLoad = [safe, preset = *preset] {
+            if (safe == nullptr)
+                return;
+            if (! safe->presetStore.save (preset))
+            {
+                safe->showMessage (tr (Text::importPreset), tr (Text::saveFailed));
+                return;
+            }
+            safe->reloadPresets();
+            safe->requestLoad (preset);
+        };
+
+        const auto existing = safe->presetStore.find (preset->name);
+        if (! existing || existing->key == preset->key)
+        {
+            addAndLoad();
+            return;
+        }
+        auto options = juce::MessageBoxOptions()
+                           .withIconType (juce::MessageBoxIconType::NoIcon)
+                           .withTitle (tr (Text::replaceTitle))
+                           .withMessage (tr (Text::replaceText).replace ("%s", existing->name))
+                           .withButton (tr (Text::replace))
+                           .withButton (tr (Text::cancel))
+                           .withAssociatedComponent (safe.getComponent());
+        juce::AlertWindow::showAsync (options, [addAndLoad] (int result) {
+            if (result == 1)
+                addAndLoad();
+        });
+    });
+}
+
+void AudioTrackCastEditor::showMessage (const juce::String& title, const juce::String& text)
+{
+    juce::AlertWindow::showAsync (juce::MessageBoxOptions()
+                                      .withIconType (juce::MessageBoxIconType::NoIcon)
+                                      .withTitle (title)
+                                      .withMessage (text)
+                                      .withButton ("OK")
+                                      .withAssociatedComponent (this),
+                                  nullptr);
 }

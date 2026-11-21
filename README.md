@@ -92,6 +92,33 @@ The listener page is German by default too; listeners can switch to English
 with the globe at the top right. Adding a language: `relay/public/assets/i18n.js`
 (page) and `plugin/src/plugin/Strings.cpp` (plugin).
 
+### Presets: reuse a link, e.g. for printed QR codes
+
+A link stays the same as long as the plugin keeps its secret stream key. The
+key is saved in your DAW project, and in **presets**, so you can reuse a link
+(and every printed QR code for it) in other projects and on other computers.
+
+| Button | What it does |
+|---|---|
+| Preset menu | Choose a preset to load it: link, Local/Internet, relay, password, port, network and quality. Shows "geändert / modified" when the settings differ from the saved preset. |
+| Speichern / Save | Saves the current link and settings under a name |
+| Löschen / Delete | Moves the selected preset file to the trash |
+| Export / Import | Saves a preset as a file (e.g. for a USB stick) and adds one from a file, e.g. on a second computer |
+
+Loading a preset gives the track the preset's link; the plugin warns if the
+current link isn't saved anywhere and would be lost.
+
+Preset files are kept in
+`~/Library/Application Support/CYLVESTER/AudioTrackCast/Presets/` (macOS) or
+`%APPDATA%\CYLVESTER\AudioTrackCast\Presets\` (Windows). **Treat them like
+passwords:** whoever has a preset file can stream on its link, and it contains
+the relay password.
+
+Internet mode links stay the same wherever you load the preset. Local mode
+links also contain the computer's network address; see
+[docs/local-network.md](docs/local-network.md#when-phones-cant-connect) for keeping
+it fixed.
+
 Duplicated a track? Both copies share one link until you click **New link** on
 one of them. The plugin tells you when that happens.
 

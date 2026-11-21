@@ -157,6 +157,8 @@ struct LocalPublisher::Server
                 port = candidate;
                 break;
             }
+            // A failed bind leaves httplib's server unusable until stop().
+            http.stop();
         }
 
         if (port == 0)

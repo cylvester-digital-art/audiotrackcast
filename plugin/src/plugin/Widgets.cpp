@@ -56,7 +56,7 @@ void ToggleSwitch::paintButton (juce::Graphics& g, bool highlighted, bool)
 
     auto label = getLocalBounds().withTrimmedLeft (58);
     g.setColour (getToggleState() ? colour::white : colour::soft);
-    g.setFont (bodyFont (15.0f));
+    g.setFont (bodyFont (17.0f));
     g.drawText (getButtonText(), label, juce::Justification::centredLeft);
 }
 
@@ -118,7 +118,7 @@ void SegmentedControl::paint (juce::Graphics& g)
         return;
 
     const float segment = bounds.getWidth() / (float) items.size();
-    g.setFont (bodyFont (13.0f));
+    g.setFont (bodyFont (15.0f));
     for (int i = 0; i < items.size(); ++i)
     {
         const auto cell = juce::Rectangle<float> (bounds.getX() + segment * (float) i, bounds.getY(), segment, bounds.getHeight());
@@ -141,7 +141,7 @@ void SegmentedControl::paint (juce::Graphics& g)
 
 namespace
 {
-constexpr int languageCell = 34;
+constexpr int languageCell = 42;
 }
 
 LanguageSwitch::LanguageSwitch()
@@ -174,7 +174,7 @@ int LanguageSwitch::indexAt (juce::Point<int> p) const
 void LanguageSwitch::paint (juce::Graphics& g)
 {
     const int left = getWidth() - getIdealWidth();
-    g.setFont (headingFont (10.0f));
+    g.setFont (headingFont (12.0f));
     g.setColour (colour::strong); // one colour for all languages
     for (int i = 0; i < (int) languages().size(); ++i)
     {
@@ -245,7 +245,7 @@ void LevelMeter::update (double timestamp)
 
 juce::Rectangle<float> LevelMeter::clipArea() const
 {
-    return getLocalBounds().toFloat().removeFromTop (12.0f).withTrimmedLeft (26.0f);
+    return getLocalBounds().toFloat().removeFromTop (12.0f).withTrimmedLeft (30.0f);
 }
 
 float LevelMeter::yForDb (float db, juce::Rectangle<float> bars) const
@@ -274,19 +274,19 @@ void LevelMeter::paint (juce::Graphics& g)
 
     bounds.removeFromTop (20.0f);
     bounds.removeFromBottom (6.0f); // room for the lowest scale mark
-    auto scale = bounds.removeFromLeft (22.0f);
+    auto scale = bounds.removeFromLeft (26.0f);
     bounds.removeFromLeft (4.0f);
     const auto bars = bounds;
     const float gap = 3.0f;
     const float barWidth = (bars.getWidth() - gap) * 0.5f;
 
     // Scale
-    g.setFont (bodyFont (9.0f));
+    g.setFont (bodyFont (12.0f));
     for (const float mark : scaleMarks)
     {
         const float y = yForDb (mark, bars);
         g.setColour (colour::soft.withMultipliedAlpha (0.8f));
-        g.drawText (juce::String ((int) std::abs (mark)), scale.withY (y - 6.0f).withHeight (12.0f).toNearestInt(),
+        g.drawText (juce::String ((int) std::abs (mark)), scale.withY (y - 7.0f).withHeight (14.0f).toNearestInt(),
                     juce::Justification::centredRight);
         g.setColour (colour::line);
         g.drawHorizontalLine ((int) y, bars.getX(), bars.getRight());
@@ -337,8 +337,8 @@ void LogoLink::paint (juce::Graphics& g)
     const float alpha = isMouseOver() ? 0.85f : 0.5f;
     auto bounds = getLocalBounds().toFloat();
     g.setColour (colour::white.withAlpha (alpha * 0.8f));
-    g.setFont (bodyFont (10.0f));
-    g.drawText (tr (Text::developedBy), bounds.removeFromTop (13.0f), juce::Justification::centred);
+    g.setFont (bodyFont (12.0f));
+    g.drawText (tr (Text::developedBy), bounds.removeFromTop (15.0f), juce::Justification::centred);
     bounds.removeFromTop (4.0f);
     if (drawable != nullptr)
         drawable->drawWithin (g, bounds, juce::RectanglePlacement::centred, alpha);

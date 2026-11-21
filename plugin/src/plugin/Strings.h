@@ -21,6 +21,11 @@ enum class Text
     notTransmitting, connectingRelay, ready, live, replaced, noNetwork, startingServer, portsInUse,
     enterRelay, wrongPassword, pluginOutdated, relayOutdated, invalidKey, refused,
     developedBy,
+    preset, noPreset, modified, save, remove, exportPreset, importPreset,
+    savePresetTitle, presetName, replaceTitle, replaceText, replace,
+    loadTitle, loadText, loadUnsaved, load,
+    deleteTitle, deleteText, importFailed, saveFailed,
+    addressChangedTitle, addressChangedText,
     count
 };
 
