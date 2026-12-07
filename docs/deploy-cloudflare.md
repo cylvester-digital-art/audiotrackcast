@@ -102,7 +102,7 @@ You need the project's `relay` folder. You do **not** need git. Pick one:
   `xcode-select --install`; Windows: `winget install --id Git.Git -e`), then:
 
   ```bash
-  git clone https://github.com/tob-har/audiotrackcast.git
+  git clone https://github.com/cylvester-digital-art/audiotrackcast.git
   ```
 
   The relay folder is `audiotrackcast/relay`.

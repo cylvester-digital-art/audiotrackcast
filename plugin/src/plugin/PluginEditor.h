@@ -11,7 +11,7 @@
 
 // Set by CMake (AUDIOTRACKCAST_DOCS_URL); it must not contain "#".
 #ifndef AUDIOTRACKCAST_DOCS_URL
- #define AUDIOTRACKCAST_DOCS_URL "https://github.com/tob-har/audiotrackcast/tree/main/docs"
+ #define AUDIOTRACKCAST_DOCS_URL "https://github.com/cylvester-digital-art/audiotrackcast/tree/main/docs"
 #endif
 
 // The plugin window:

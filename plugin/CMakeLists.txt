@@ -35,7 +35,7 @@ set(AUDIOTRACKCAST_DEFAULT_SERVER "" CACHE STRING "Default relay URL for new plu
 
 # Opened by the help button (?) in the plugin window. Forks: point it to your
 # own repository. Must not contain "#" (compilers drop such definitions).
-set(AUDIOTRACKCAST_DOCS_URL "https://github.com/tob-har/audiotrackcast/tree/main/docs" CACHE STRING "Documentation opened by the plugin's help button")
+set(AUDIOTRACKCAST_DOCS_URL "https://github.com/cylvester-digital-art/audiotrackcast/tree/main/docs" CACHE STRING "Documentation opened by the plugin's help button")
 
 # Copy the built plug-ins into the user's plug-in folders (handy for development).
 option(AUDIOTRACKCAST_COPY_AFTER_BUILD "Install the plug-ins into the user plug-in folders after building" ON)

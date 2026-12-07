@@ -52,13 +52,13 @@ Scan the QR code someone shows you and tap **Play**.
    Node.js and a few terminal commands, all shown there; git is not needed.
    Or, with a GitHub account, click
 
-   [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/tob-har/audiotrackcast/tree/main/relay)
+   [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/cylvester-digital-art/audiotrackcast/tree/main/relay)
 2. Install the plugin ([docs/installing.md](docs/installing.md)) and enter
    your relay address and password.
 3. Optionally give other people access, each with their own revocable
    password: [docs/shared-relay.md](docs/shared-relay.md).
 
-> **Forking?** Replace `tob-har/audiotrackcast` with your repository's path
+> **Forking?** Replace `cylvester-digital-art/audiotrackcast` with your repository's path
 > in the button link above, the clone command in
 > [docs/deploy-cloudflare.md](docs/deploy-cloudflare.md), the source-code link
 > in `relay/public/*.html`, and `AUDIOTRACKCAST_DOCS_URL` in
