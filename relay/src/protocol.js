@@ -21,7 +21,7 @@ export function checkPluginProtocol(raw) {
 }
 
 // Publish passwords: PUBLISH_PASSWORD (one shared password) and/or any number
-// of per-person ones, PUBLISH_PASSWORD_<NAME> (e.g. PUBLISH_PASSWORD_ANNA),
+// of per-person ones, PUBLISH_PASSWORD_<NAME> (e.g. PUBLISH_PASSWORD_GUEST1),
 // each a separate Worker secret so they can be added and revoked one by one.
 // Returns [{ name, password }]; empty means publishing is open.
 export function publishPasswords(env) {

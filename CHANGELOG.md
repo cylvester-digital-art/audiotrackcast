@@ -6,6 +6,14 @@ User-visible changes to AudioTrackCast. Versions follow
 
 ## Unreleased
 
+- Plugin: help button (?) next to DE/EN opens the documentation; the
+  version number is larger and easier to read.
+- Listener page: a small source-code link (AGPL) below the CYLVESTER logo.
+- Relay: step-by-step setup guide for non-programmers, without git; releases
+  include a relay zip; `npm run user:add` works on Windows; Node.js 22 or
+  newer is enough.
+- Release zips include the font licences and `TRADEMARKS.md`.
+
 - **Presets:** save the link and settings under a name, load, delete, export
   and import them in the plugin, to reuse links (and printed QR codes) across
   projects and computers.

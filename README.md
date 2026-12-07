@@ -46,19 +46,23 @@ Scan the QR code someone shows you and tap **Play**.
    **Relay** field. It fills in the address and your password.
 
 ### Host your own relay
-1. Deploy the relay to your own Cloudflare account (free). Either click
+1. Deploy the relay to your own Cloudflare account (free, about 15
+   minutes, no programming): follow the step-by-step guide
+   **[docs/deploy-cloudflare.md](docs/deploy-cloudflare.md)**. You need
+   Node.js and a few terminal commands, all shown there; git is not needed.
+   Or, with a GitHub account, click
 
    [![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/tob-har/audiotrackcast/tree/main/relay)
-
-   or use the command line. Both need no build step and are covered in
-   [docs/deploy-cloudflare.md](docs/deploy-cloudflare.md).
 2. Install the plugin ([docs/installing.md](docs/installing.md)) and enter
    your relay address and password.
 3. Optionally give other people access, each with their own revocable
    password: [docs/shared-relay.md](docs/shared-relay.md).
 
-> **Forking?** Replace `tob-har/audiotrackcast` in the button link above with
-> your repository's path.
+> **Forking?** Replace `tob-har/audiotrackcast` with your repository's path
+> in the button link above, the clone command in
+> [docs/deploy-cloudflare.md](docs/deploy-cloudflare.md), the source-code link
+> in `relay/public/*.html`, and `AUDIOTRACKCAST_DOCS_URL` in
+> `plugin/CMakeLists.txt` (help button).
 
 ### Build from source
 Only needed to change the code: [docs/building.md](docs/building.md).

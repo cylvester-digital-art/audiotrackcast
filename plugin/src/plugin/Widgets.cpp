@@ -319,6 +319,34 @@ void LevelMeter::paint (juce::Graphics& g)
     }
 }
 
+// --- HelpButton ------------------------------------------------------------------
+
+HelpButton::HelpButton (juce::String docsUrl) : juce::Button ("?"), url (std::move (docsUrl))
+{
+    setMouseCursor (juce::MouseCursor::PointingHandCursor);
+}
+
+void HelpButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
+{
+    const auto circle = getLocalBounds().toFloat().withSizeKeepingCentre (24.0f, 24.0f);
+    // Same colour as the language switch.
+    g.setColour (colour::strong.withMultipliedAlpha (down ? 0.7f : 1.0f));
+    if (highlighted)
+    {
+        g.setColour (colour::white.withAlpha (0.08f));
+        g.fillEllipse (circle);
+        g.setColour (colour::strong);
+    }
+    g.drawEllipse (circle.reduced (0.75f), 1.5f);
+    g.setFont (headingFont (12.0f).withExtraKerningFactor (0.0f));
+    g.drawText ("?", circle.translated (0.5f, 0.0f), juce::Justification::centred);
+}
+
+void HelpButton::clicked()
+{
+    juce::URL (url).launchInDefaultBrowser();
+}
+
 // --- LogoLink ---------------------------------------------------------------------
 
 LogoLink::LogoLink() : drawable (logo())

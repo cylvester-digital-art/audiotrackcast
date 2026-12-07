@@ -2,7 +2,8 @@ name: Plugin
 
 # Builds the VST3 (macOS and Windows) and the Audio Unit (macOS, universal:
 # Apple Silicon + Intel).
-# Pushing a tag like v0.2.0 also publishes both as a GitHub Release.
+# Pushing a tag like v0.2.0 also publishes a GitHub Release with both
+# plug-in zips and a zip of the relay.
 # The prebuilt plug-ins in builds/ are refreshed from these runs; see
 # docs/releasing.md.
 
@@ -65,8 +66,10 @@ jobs:
               codesign --verify --strict "$bundle"
             done
           fi
-          cp LICENSE THIRD_PARTY_NOTICES.md "dist/$name/"
+          cp LICENSE THIRD_PARTY_NOTICES.md TRADEMARKS.md "dist/$name/"
           cp plugin/LICENSE "dist/$name/LICENSE-plugin-AGPL-3.0.txt"
+          # The fonts are built into the plug-ins; their licence goes with them.
+          cp plugin/resources/OFL-*.txt "dist/$name/"
           cp docs/installing.md "dist/$name/INSTALL.md"
           cd dist
           if [ "${{ runner.os }}" = "macOS" ]; then
@@ -92,10 +95,22 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: dist
           merge-multiple: true
+      # The relay as a zip of its own, for people who deploy it from the
+      # command line without git.
+      - name: Package the relay
+        run: |
+          name="AudioTrackCast-${GITHUB_REF_NAME}-relay"
+          mkdir -p "dist/$name"
+          git archive HEAD:relay | tar -x -C "dist/$name"
+          cp docs/deploy-cloudflare.md "dist/$name/DEPLOY.md"
+          cp docs/shared-relay.md "dist/$name/SHARED-RELAY.md"
+          cp TRADEMARKS.md "dist/$name/"
+          (cd dist && zip -qr "$name.zip" "$name" && rm -rf "$name")
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}

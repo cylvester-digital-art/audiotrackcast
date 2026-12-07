@@ -4,37 +4,41 @@ Other people can use the plugin with your relay instead of deploying their own.
 Give each person **their own password**, so you can revoke one without
 affecting anyone else.
 
-Run these on your computer, with [Node.js 24](https://nodejs.org), from the
-`relay/` folder of this project (or from the repository the Deploy button
-created for you), after `npm install` and `npx wrangler login`. If you gave
+You need the same setup as for deploying the relay: Node.js, the relay
+folder, a terminal open in it, `npm install` done and signed in with
+`npx wrangler login`. That is steps 2 to 6 of
+[deploy-cloudflare.md](deploy-cloudflare.md#2-install-nodejs). If you gave
 your Worker a different name when deploying, set the same `"name"` in
 `wrangler.jsonc` first; the commands use it to find your Worker.
 
 ## Add a person
 
 ```bash
-npm run user:add -- anna --url https://audiotrackcast-relay.<you>.workers.dev
+npm run user:add -- guest1 --url https://audiotrackcast-relay.<you>.workers.dev
 ```
 
 This creates a random password, stores it on your relay as the secret
-`PUBLISH_PASSWORD_ANNA`, and prints a **connect code**:
+`PUBLISH_PASSWORD_GUEST1`, and prints a **connect code**:
 
 ```text
 https://audiotrackcast-relay.<you>.workers.dev/#Xb3k…
 ```
 
-Send that line to Anna privately. She pastes it into the plugin's **Relay**
-field, which fills in both the address and her password.
+Send that line to that person privately. They paste it into the plugin's
+**Relay** field, which fills in both the address and their password.
+
+Replace `guest1` with a name you recognise (letters, digits, `-` or `_`);
+it is only used to tell the passwords apart.
 
 Set `AUDIOTRACKCAST_RELAY_URL` in your shell to skip `--url` each time.
 
 ## Remove a person
 
 ```bash
-npm run user:remove -- anna
+npm run user:remove -- guest1
 ```
 
-From then on her plugin can no longer start streams on your relay (a stream
+From then on their plugin can no longer start streams on your relay (a stream
 that is already running continues until it stops).
 
 ## List people

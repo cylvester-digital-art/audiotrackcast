@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=24.16.0 <25"
+    "node": ">=22.12.0"
   },
   "scripts": {
     "login": "wrangler login",
@@ -27,5 +27,8 @@
         "description": "Password the AudioTrackCast plugin needs to publish a stream. Listeners never need it. Choose a long random one, e.g. from `openssl rand -hex 16`. Without a password, anyone who finds your relay can publish on it."
       }
     }
+  },
+  "overrides": {
+    "ws": "8.23.0"
   }
 }

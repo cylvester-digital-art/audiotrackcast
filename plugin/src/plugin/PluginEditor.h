@@ -9,6 +9,11 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+// Set by CMake (AUDIOTRACKCAST_DOCS_URL); it must not contain "#".
+#ifndef AUDIOTRACKCAST_DOCS_URL
+ #define AUDIOTRACKCAST_DOCS_URL "https://github.com/tob-har/audiotrackcast/tree/main/docs"
+#endif
+
 // The plugin window:
 //   PRESET      saved streaming setups (link + settings): load, save, delete,
 //               export, import
@@ -62,6 +67,7 @@ private:
     ui::LookAndFeel lookAndFeel;
 
     ui::LanguageSwitch languageSwitch;
+    ui::HelpButton helpButton { AUDIOTRACKCAST_DOCS_URL };
     ui::LevelMeter meter;
 
     // Stream

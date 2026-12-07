@@ -90,18 +90,18 @@ test("publishing is open when no password is configured", async () => {
 });
 
 test("shared and per-person passwords both work and are separate", async () => {
-  const env = { PUBLISH_PASSWORD: "shared", PUBLISH_PASSWORD_ANNA: "anna-pw", PUBLISH_PASSWORD_BEN_K: "ben-pw", ICE_SERVERS: "[]" };
-  assert.deepEqual(publishPasswords(env).map((p) => p.name).sort(), ["anna", "ben_k", "default"]);
+  const env = { PUBLISH_PASSWORD: "shared", PUBLISH_PASSWORD_GUEST1: "guest1-pw", PUBLISH_PASSWORD_GUEST_2: "guest2-pw", ICE_SERVERS: "[]" };
+  assert.deepEqual(publishPasswords(env).map((p) => p.name).sort(), ["default", "guest1", "guest_2"]);
   assert.equal(await authorizePublisher(env, "shared"), "default");
-  assert.equal(await authorizePublisher(env, "anna-pw"), "anna");
-  assert.equal(await authorizePublisher(env, "ben-pw"), "ben_k");
+  assert.equal(await authorizePublisher(env, "guest1-pw"), "guest1");
+  assert.equal(await authorizePublisher(env, "guest2-pw"), "guest_2");
   assert.equal(await authorizePublisher(env, "wrong"), null);
   assert.equal(await authorizePublisher(env, ""), null);
   assert.equal(await authorizePublisher(env, undefined), null);
 });
 
 test("revoking one person leaves the others working", async () => {
-  const env = { PUBLISH_PASSWORD_ANNA: "anna-pw" };
-  assert.equal(await authorizePublisher(env, "ben-pw"), null);
-  assert.equal(await authorizePublisher(env, "anna-pw"), "anna");
+  const env = { PUBLISH_PASSWORD_GUEST1: "guest1-pw" };
+  assert.equal(await authorizePublisher(env, "guest2-pw"), null);
+  assert.equal(await authorizePublisher(env, "guest1-pw"), "guest1");
 });

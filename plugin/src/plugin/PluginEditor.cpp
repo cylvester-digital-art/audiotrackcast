@@ -39,6 +39,7 @@ AudioTrackCastEditor::AudioTrackCastEditor (AudioTrackCastProcessor& p)
     setLookAndFeel (&lookAndFeel);
 
     addAndMakeVisible (languageSwitch);
+    addAndMakeVisible (helpButton);
     addAndMakeVisible (logoLink);
 
     // Level
@@ -449,13 +450,16 @@ void AudioTrackCastEditor::paint (juce::Graphics& g)
     g.drawText (tr (local ? Text::port : Text::password), captions, juce::Justification::bottomLeft);
 
     // Version, bottom left
-    g.setColour (colour::faint);
-    g.drawText ("v" AUDIOTRACKCAST_VERSION, margin, height - footerHeight, 120, footerHeight, juce::Justification::centredLeft);
+    g.setColour (colour::soft);
+    g.setFont (ui::bodyFont (15.0f));
+    g.drawText ("v" AUDIOTRACKCAST_VERSION, margin, height - footerHeight, 140, footerHeight, juce::Justification::centredLeft);
 }
 
 void AudioTrackCastEditor::resized()
 {
     auto header = juce::Rectangle<int> (0, 0, width, headerHeight).reduced (margin, 0);
+    helpButton.setBounds (header.removeFromRight (32).withSizeKeepingCentre (32, 32));
+    header.removeFromRight (10);
     languageSwitch.setBounds (header.removeFromRight (languageSwitch.getIdealWidth() + 4).withSizeKeepingCentre (languageSwitch.getIdealWidth() + 4, 28));
 
     logoLink.setBounds (width - margin - 140, height - footerHeight + 9, 140, 38);

@@ -33,6 +33,10 @@ endif()
 #   cmake -B build -DAUDIOTRACKCAST_DEFAULT_SERVER=https://audiotrackcast-relay.you.workers.dev
 set(AUDIOTRACKCAST_DEFAULT_SERVER "" CACHE STRING "Default relay URL for new plugin instances")
 
+# Opened by the help button (?) in the plugin window. Forks: point it to your
+# own repository. Must not contain "#" (compilers drop such definitions).
+set(AUDIOTRACKCAST_DOCS_URL "https://github.com/tob-har/audiotrackcast/tree/main/docs" CACHE STRING "Documentation opened by the plugin's help button")
+
 # Copy the built plug-ins into the user's plug-in folders (handy for development).
 option(AUDIOTRACKCAST_COPY_AFTER_BUILD "Install the plug-ins into the user plug-in folders after building" ON)
 
@@ -105,7 +109,8 @@ set(AUDIOTRACKCAST_DEFINITIONS
     JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0
     AUDIOTRACKCAST_VERSION="${PROJECT_VERSION}"
-    AUDIOTRACKCAST_DEFAULT_SERVER="${AUDIOTRACKCAST_DEFAULT_SERVER}")
+    AUDIOTRACKCAST_DEFAULT_SERVER="${AUDIOTRACKCAST_DEFAULT_SERVER}"
+    AUDIOTRACKCAST_DOCS_URL="${AUDIOTRACKCAST_DOCS_URL}")
 
 # --- Plugin (VST3, AU on macOS) -----------------------------------------------
 

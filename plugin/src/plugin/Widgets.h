@@ -94,6 +94,18 @@ private:
     juce::VBlankAttachment vblank;
 };
 
+// A "?" in a circle that opens the documentation in the browser.
+class HelpButton : public juce::Button
+{
+public:
+    explicit HelpButton (juce::String url);
+    void paintButton (juce::Graphics&, bool highlighted, bool down) override;
+
+private:
+    void clicked() override;
+    juce::String url;
+};
+
 // The CYLVESTER logo with "developed by"; opens cylvester.com.
 class LogoLink : public juce::Component,
                  private juce::ChangeListener

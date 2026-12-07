@@ -16,5 +16,15 @@ You may use them unchanged to refer to this project and its origin. If you
 publish a modified version or a fork, replace them with your own name, logo
 and icon (or remove them), so it is not mistaken for CYLVESTER's.
 
+## Other trademarks
+
+- VST is a registered trademark of Steinberg Media Technologies GmbH.
+- Audio Units, Logic Pro, GarageBand, MainStage and macOS are trademarks of
+  Apple Inc.
+- Cloudflare and Cloudflare Workers are trademarks of Cloudflare, Inc.
+- Other product names are trademarks of their owners.
+
+AudioTrackCast is not affiliated with or endorsed by these companies.
+
 The fonts are licensed separately under the SIL Open Font License; see
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

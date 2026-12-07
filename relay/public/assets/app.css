@@ -119,7 +119,9 @@ h1 {
 
 footer {
   display: flex;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
   padding-top: 24px;
 }
 footer a {
@@ -133,3 +135,4 @@ footer a {
 }
 footer small { font-size: 11px; letter-spacing: 0.02em; }
 footer img { width: 118px; height: auto; display: block; opacity: 0.55; }
+footer a.source { font-size: 10px; letter-spacing: 0.04em; color: var(--soft); opacity: 0.5; text-decoration: none; }
