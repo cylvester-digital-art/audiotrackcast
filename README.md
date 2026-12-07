@@ -1,5 +1,9 @@
 # AudioTrackCast
 
+<p align="center">
+  <img src="docs/images/plugin-window.png" alt="The AudioTrackCast plugin window: level meter, transmit switch, quality, connection settings, QR code and link" width="840">
+</p>
+
 Stream the audio of a DAW track to smartphones, live. Put the AudioTrackCast plugin
 (VST3 or Audio Unit) on a track, show the QR code, and listeners hear that track in their phone's
 browser. No app needed.
