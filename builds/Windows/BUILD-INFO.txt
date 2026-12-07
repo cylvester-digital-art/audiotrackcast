@@ -1,4 +1,4 @@
 version=0.1.0
-source-commit=08e663c
+source-commit=a8f60ab
 built=2026-12-07
-built-by=GitHub Actions run 47774130279
+built-by=GitHub Actions run 47779533779
