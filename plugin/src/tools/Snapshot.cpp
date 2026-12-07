@@ -4,10 +4,13 @@
 //   audiotrackcast-snapshot out.png [--en] relay-url [password]   (Internet mode)
 // --en shows English (default German) without changing the saved choice.
 // --1x renders at normal (non-Retina) resolution instead of 2x.
+// --demo shows a made-up link, relay and status for documentation
+// screenshots: no real link, address or password appears.
 // Also writes the QR code as the "Save QR" button does, next to it (out-qr.png).
 #include "plugin/PluginEditor.h"
 #include "plugin/PluginProcessor.h"
 #include "plugin/QrCodeView.h"
+#include "plugin/Widgets.h"
 #include "plugin/Strings.h"
 
 int main (int argc, char* argv[])
@@ -21,6 +24,8 @@ int main (int argc, char* argv[])
     args.removeString ("--en");
     const float scale = args.contains ("--1x") ? 1.0f : 2.0f;
     args.removeString ("--1x");
+    const bool demo = args.contains ("--demo");
+    args.removeString ("--demo");
     ui::Language::get().set (english ? 1 : 0, false);
 
     const auto out = juce::File::getCurrentWorkingDirectory().getChildFile (args.isEmpty() ? "snapshot.png" : args[0]);
@@ -32,8 +37,24 @@ int main (int argc, char* argv[])
     if (args.size() > 1)
         processor.setServer (args[1]);
 
+    if (demo)
+    {
+        processor.setLocalMode (false);
+        processor.setServer ("https://relay.example.com");
+        processor.setPassword ("example-password");
+        audiotrackcast::Broadcaster::Status status;
+        status.state = audiotrackcast::Broadcaster::State::Online;
+        status.listenersConnected = 12;
+        status.listenersJoined = 12;
+        processor.setDemo ("https://relay.example.com/l/example-listen-id", status);
+    }
+
     std::unique_ptr<juce::AudioProcessorEditor> editor (processor.createEditorAndMakeActive());
     juce::MessageManager::getInstance()->runDispatchLoopUntil (3000); // let it connect and refresh
+    if (demo)
+        for (auto* child : editor->getChildren())
+            if (auto* meter = dynamic_cast<ui::LevelMeter*> (child))
+                meter->showLevels (-11.0f, -13.5f, -6.5f, -8.0f);
 
     const auto image = editor->createComponentSnapshot (editor->getLocalBounds(), true, scale);
     out.deleteFile();

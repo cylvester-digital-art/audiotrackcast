@@ -200,7 +200,7 @@ target_sources(AudioTrackCastSnapshot PRIVATE
     ${AUDIOTRACKCAST_UI_SOURCES}
     src/tools/Snapshot.cpp)
 target_include_directories(AudioTrackCastSnapshot PRIVATE src)
-target_compile_definitions(AudioTrackCastSnapshot PUBLIC ${AUDIOTRACKCAST_DEFINITIONS} JUCE_MODAL_LOOPS_PERMITTED=1)
+target_compile_definitions(AudioTrackCastSnapshot PUBLIC ${AUDIOTRACKCAST_DEFINITIONS} JUCE_MODAL_LOOPS_PERMITTED=1 AUDIOTRACKCAST_SNAPSHOT=1)
 target_link_libraries(AudioTrackCastSnapshot
     PRIVATE juce::juce_audio_utils juce::juce_cryptography ${AUDIOTRACKCAST_CORE_LIBS} AudioTrackCastUiAssets qrcodegen
     PUBLIC juce::juce_recommended_config_flags)

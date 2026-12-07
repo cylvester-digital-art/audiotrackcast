@@ -74,6 +74,9 @@ public:
 
     LevelMeter();
     void paint (juce::Graphics&) override;
+
+    // Fixed levels for screenshots (the snapshot tool has no screen refresh).
+    void showLevels (float leftDb, float rightDb, float holdLeftDb, float holdRightDb);
     void mouseUp (const juce::MouseEvent&) override;
 
 private:

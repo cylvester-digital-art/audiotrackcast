@@ -243,6 +243,15 @@ void LevelMeter::update (double timestamp)
         repaint();
 }
 
+void LevelMeter::showLevels (float leftDb, float rightDb, float holdLeftDb, float holdRightDb)
+{
+    channels[0].db = leftDb;
+    channels[1].db = rightDb;
+    channels[0].holdDb = holdLeftDb;
+    channels[1].holdDb = holdRightDb;
+    repaint();
+}
+
 juce::Rectangle<float> LevelMeter::clipArea() const
 {
     return getLocalBounds().toFloat().removeFromTop (12.0f).withTrimmedLeft (30.0f);

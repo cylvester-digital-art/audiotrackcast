@@ -70,13 +70,28 @@ public:
     // The DAW's name for the track the plugin is on, if the host tells it.
     void updateTrackProperties (const TrackProperties& properties) override;
     juce::String getTrackName() const;
+#if AUDIOTRACKCAST_SNAPSHOT
+    // Snapshot tool only: show a made-up link and status (screenshots for
+    // the docs, without any real link or credentials).
+    void setDemo (const juce::String& url, const audiotrackcast::Broadcaster::Status& status)
+    {
+        demoUrl = url;
+        demoStatus = status;
+    }
+    audiotrackcast::Broadcaster::Status getStatus() const { return demoUrl.isNotEmpty() ? demoStatus : engine.getStatus(); }
+#else
     audiotrackcast::Broadcaster::Status getStatus() const { return engine.getStatus(); }
+#endif
     float takeInputPeak (int channel) { return engine.takePeak (channel); }
     bool takeInputClipped() { return engine.takeClipped(); }
 
     static const juce::StringArray bitrateChoices;
 
 private:
+#if AUDIOTRACKCAST_SNAPSHOT
+    juce::String demoUrl;
+    audiotrackcast::Broadcaster::Status demoStatus;
+#endif
     void timerCallback() override;
     void applyConfig();
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();

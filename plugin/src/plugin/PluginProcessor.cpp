@@ -96,6 +96,10 @@ void AudioTrackCastProcessor::applyConfig()
 
 juce::String AudioTrackCastProcessor::getListenUrl() const
 {
+#if AUDIOTRACKCAST_SNAPSHOT
+    if (demoUrl.isNotEmpty())
+        return demoUrl;
+#endif
     if (! localMode)
         return audiotrackcast::listenUrl (server, key);
 

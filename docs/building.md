@@ -49,7 +49,7 @@ auval -v aufx Atc1 Cylv
 | Target | |
 |---|---|
 | `AudioTrackCastCli` | Streams a quiet test tone (440 Hz left, 660 Hz right) or an audio file through the same engine as the plugin, in Internet (`--server`) or Local (`--local`) mode. `--selftest` checks addressing and URL handling, and runs the Local mode server with a test listener over loopback. |
-| `AudioTrackCastSnapshot` | Renders the plugin window to a PNG, without audio I/O |
+| `AudioTrackCastSnapshot` | Renders the plugin window to a PNG, without audio I/O. `--en` for English, `--1x` for normal resolution, `--demo` for documentation screenshots with a made-up link, relay and status (no real link or password) |
 
 ### Testing without a DAW
 
