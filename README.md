@@ -1,7 +1,7 @@
 # AudioTrackCast
 
 <p align="center">
-  <img src="docs/images/plugin-window.png" alt="The AudioTrackCast plugin window: level meter, transmit switch, quality, connection settings, QR code and link" width="840">
+  <img src="docs/images/plugin-window.png" alt="The AudioTrackCast plugin window: level meter, broadcast switch, bitrate, connection settings, QR code and link" width="840">
 </p>
 
 Stream the audio of a DAW track to smartphones, live. Put the AudioTrackCast plugin
@@ -47,7 +47,7 @@ Scan the QR code someone shows you and tap **Play**.
 ### Use the plugin with someone else's relay
 1. Install the plugin: [docs/installing.md](docs/installing.md).
 2. Paste the **connect code** the relay owner sent you into the plugin's
-   **Relay** field. It fills in the address and your password.
+   **Relay server** field. It fills in the address and your password.
 
 ### Host your own relay
 1. Deploy the relay to your own Cloudflare account (free, about 15
@@ -74,7 +74,7 @@ Only needed to change the code: [docs/building.md](docs/building.md).
 ## Using the plugin
 
 1. Insert **AudioTrackCast** on a track. Audio passes through unchanged.
-2. Under **Connection**, choose **Local** (same Wi-Fi) or **Internet**. For
+2. Under **Connection**, choose **Local network** (same Wi-Fi) or **Internet**. For
    Internet, enter the relay address (or a connect code).
 3. When the status shows **Ready**, listeners can scan the QR code (or you
    send them the link with **Copy link**).
@@ -86,15 +86,15 @@ The choice applies to all AudioTrackCast windows.
 | Area | Control | What it does |
 |---|---|---|
 | Level | Meter, clip indicator | Input level of the track (left/right). The bar above lights up when the signal reaches 0 dBFS and stays lit until you click it. |
-| Stream | Transmit switch | Starts and stops streaming (can be automated) |
-| | Quality | 64–256 kbps; 128 is plenty for most music |
-| Connection | Local / Internet | Local network (same Wi-Fi) or Internet (through a relay) |
+| Stream | Broadcast switch | Starts and stops streaming (can be automated) |
+| | Bitrate | 64–256 kbps; 128 is plenty for most music |
+| Connection | Local network / Internet | Same Wi-Fi, or anywhere through a relay |
 | | Network, Port | Local only; see [docs/local-network.md](docs/local-network.md) |
-| | Relay, Password | Internet only |
-| Access | QR code, link | What listeners open |
-| | Copy link, Open | Copy the link, or open the listener page yourself |
-| | Save QR | Saves the QR code as a black-and-white PNG (about 1600 px) for printing or projecting |
-| | New link | Gives this track a new link; old QR codes stop working |
+| | Relay server, Password | Internet only |
+| Share | QR code, link | What listeners open |
+| | Copy link, Open in browser | Copy the link, or open the listener page yourself |
+| | Save QR code | Saves the QR code as a black-and-white PNG (about 1600 px) for printing or projecting |
+| | Generate new link | Gives this track a new link; old QR codes stop working |
 
 The listener page is German by default too; listeners can switch to English
 with the globe at the top right. Adding a language: `relay/public/assets/i18n.js`
@@ -111,7 +111,7 @@ key is saved in your DAW project, and in **presets**, so you can reuse a link
 | Preset menu | Choose a preset to load it: link, Local/Internet, relay, password, port, network and quality. Shows "geändert / modified" when the settings differ from the saved preset. |
 | Speichern / Save | Saves the current link and settings under a name |
 | Löschen / Delete | Moves the selected preset file to the trash |
-| Export / Import | Saves a preset as a file (e.g. for a USB stick) and adds one from a file, e.g. on a second computer |
+| Export … / Import … | Saves a preset as a file (e.g. for a USB stick) and adds one from a file, e.g. on a second computer |
 
 Loading a preset gives the track the preset's link; the plugin warns if the
 current link isn't saved anywhere and would be lost.
@@ -127,7 +127,7 @@ links also contain the computer's network address; see
 [docs/local-network.md](docs/local-network.md#when-phones-cant-connect) for keeping
 it fixed.
 
-Duplicated a track? Both copies share one link until you click **New link** on
+Duplicated a track? Both copies share one link until you click **Generate new link** on
 one of them. The plugin tells you when that happens.
 
 ## Good to know

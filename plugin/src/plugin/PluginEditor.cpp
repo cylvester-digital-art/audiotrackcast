@@ -425,7 +425,7 @@ void AudioTrackCastEditor::paint (juce::Graphics& g)
     status.removeFromLeft (10);
     g.setColour (statusTone == Tone::neutral ? colour::soft : colour::strong);
     g.setFont (ui::bodyFont (17.0f));
-    g.drawFittedText (statusText, status, juce::Justification::centredLeft, 2);
+    g.drawFittedText (statusText, status, juce::Justification::centredLeft, 2, 1.0f); // wrap, never squeeze
 
     // Listener count, like a counter on a broadcast desk
     auto counter = listenersArea;

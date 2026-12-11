@@ -13,7 +13,11 @@ User-visible changes to AudioTrackCast. Versions follow
 - Listener page: a large audio on/off switch (red off, green on) replaces
   the play button; the status is a single dot in the top left corner
   (green live, grey not live, red error).
-- Plugin: the Transmit switch and the Ready dot use the CI green.
+- Plugin: the Broadcast switch (formerly Transmit) and the Ready dot use the
+  CI green.
+- Plugin: clearer labels in German (formal "Sie") and English, e.g.
+  Broadcast, Bitrate, Share, Relay server, Open in browser, Save QR code,
+  Generate new link, Off air.
 
 ## 0.1.0 (2026-12-07)
 

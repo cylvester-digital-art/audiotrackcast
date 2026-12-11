@@ -75,8 +75,8 @@ DAW may use the local network or accept incoming connections, allow it
 ([local-network.md](local-network.md#first-use-allow-network-access)).
 
 For phones anywhere, switch **Mode** to **Internet** and paste your relay
-address or connect code into the **Relay** field. You need a relay for that:
-your own ([deploy-cloudflare.md](deploy-cloudflare.md)) or someone else's.
+address or connect code into the **Relay server** field. You need a relay for
+that: your own ([deploy-cloudflare.md](deploy-cloudflare.md)) or someone else's.
 
 ## Uninstall
 

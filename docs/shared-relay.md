@@ -25,7 +25,7 @@ https://audiotrackcast-relay.<you>.workers.dev/#Xb3k…
 ```
 
 Send that line to that person privately. They paste it into the plugin's
-**Relay** field, which fills in both the address and their password.
+**Relay server** field, which fills in both the address and their password.
 
 Replace `guest1` with a name you recognise (letters, digits, `-` or `_`);
 it is only used to tell the passwords apart.

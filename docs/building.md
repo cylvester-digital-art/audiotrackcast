@@ -102,11 +102,11 @@ plugin/src/core/     streaming engine, shared by plugin and CLI
   SignalingSocket*   WebSocket to the relay (WinHTTP on Windows, libdatachannel elsewhere)
   StreamKey          publish key, listen id, URLs, connect codes
 plugin/src/plugin/   plugin processor and window (VST3, AU)
-  PluginEditor       window layout: level, stream, connection, access
+  PluginEditor       window layout: level, stream, connection, share
   Widgets            toggle switch, segmented control, meter, language switch, logo
   Theme              CYLVESTER colours, fonts, look and feel
   Strings            window texts (German, English)
-  QrCodeView         QR code on screen and as PNG (Save QR)
+  QrCodeView         QR code on screen and as PNG (Save QR code)
 plugin/resources/    fonts for the window (with their licences)
 relay/src/           Worker (routing, Durable Object) and protocol helpers
 relay/public/        listener page (served by the relay and by the plugin)

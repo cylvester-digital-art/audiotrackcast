@@ -207,8 +207,9 @@ somewhere safe, e.g. in your password manager.
 ## 9. Connect the plugin
 
 1. In the plugin, under **Verbindung / Connection**, choose **Internet**.
-2. Enter your relay address in **Relay** and your password in **Passwort /
-   Password**. Or paste both as one line into **Relay**:
+2. Enter your relay address in **Relay-Server / Relay server** and your
+   password in **Passwort / Password**. Or paste both as one line into
+   **Relay-Server / Relay server**:
    `https://audiotrackcast-relay.<your-subdomain>.workers.dev/#YourPassword`
 3. The status shows **Bereit / Ready** and a QR code. Scan it with a phone on
    mobile data to try it from outside your network.
