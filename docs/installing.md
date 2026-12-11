@@ -78,6 +78,20 @@ For phones anywhere, switch **Mode** to **Internet** and paste your relay
 address or connect code into the **Relay server** field. You need a relay for
 that: your own ([deploy-cloudflare.md](deploy-cloudflare.md)) or someone else's.
 
+## Updating
+
+1. Get the new files ([step 1](#1-get-the-files)).
+2. Quit the DAW.
+3. Replace the old files with the new ones in the same folders
+   ([step 2](#2-install)). On macOS, run the `xattr` command again.
+4. Start the DAW. Some DAWs need a plug-in rescan.
+
+Projects keep their links, relay, password and settings, so printed QR codes
+keep working. Presets and the language choice are kept too. If you run your
+own relay, update it as well when the release notes say the relay changed
+([deploy-cloudflare.md](deploy-cloudflare.md#updating)); plugin and relay of
+neighbouring versions work together.
+
 ## Uninstall
 
 Delete `AudioTrackCast.vst3` and `AudioTrackCast.component` from the folders
