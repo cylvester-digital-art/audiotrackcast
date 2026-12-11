@@ -1,6 +1,6 @@
 {
   "Name": "AudioTrackCast",
-  "Version": "0.1.0",
+  "Version": "0.2.0",
   "Factory Info": {
     "Vendor": "CYLVESTER",
     "URL": "",
@@ -17,7 +17,7 @@
       "Category": "Audio Module Class",
       "Name": "AudioTrackCast",
       "Vendor": "CYLVESTER",
-      "Version": "0.1.0",
+      "Version": "0.2.0",
       "SDKVersion": "VST 3.8.0",
       "Sub Categories": [
         "Fx",
@@ -33,7 +33,7 @@
       "Category": "Component Controller Class",
       "Name": "AudioTrackCast",
       "Vendor": "CYLVESTER",
-      "Version": "0.1.0",
+      "Version": "0.2.0",
       "SDKVersion": "VST 3.8.0",
       "Sub Categories": [
         "Fx",
