@@ -66,6 +66,27 @@
     }
     #retry svg { width: 22px; height: 22px; }
     body.failed #retry { visibility: visible; }
+
+    /* Input level: shows that audio is arriving. Only while playing. */
+    .meter {
+      width: 164px;
+      height: 4px;
+      margin: -14px 0 -10px;
+      border-radius: 2px;
+      background: var(--faint);
+      overflow: hidden;
+      visibility: hidden;
+    }
+    .meter span {
+      display: block;
+      width: 100%;
+      height: 100%;
+      border-radius: 2px;
+      background: var(--accent);
+      transform-origin: left center;
+      transform: scaleX(0);
+    }
+    body.playing .meter { visibility: visible; }
   </style>
 </head>
 <body>
@@ -81,6 +102,7 @@
       <svg class="icon start" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8.5 5.2v13.6a.8.8 0 0 0 1.2.68l10.9-6.8a.8.8 0 0 0 0-1.36L9.7 4.52a.8.8 0 0 0-1.2.68z"/></svg>
       <svg class="icon stop" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6.5" y="6.5" width="11" height="11" rx="1"/></svg>
     </button>
+    <div id="meter" class="meter" aria-hidden="true"><span id="meter-bar"></span></div>
     <div class="status" aria-live="polite"><span id="dot" class="dot"></span><span id="status"></span></div>
     <button id="retry" type="button" data-i18n-aria="retry">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v4.5h-4.5"/></svg>
@@ -88,6 +110,7 @@
   </main>
 
   <footer>
+    <p class="credits" data-i18n="credits">Entwickelt für ORCHESTRATING SMARTPHONES. Gefördert durch das Kulturamt der Stadt Köln.</p>
     <a href="https://cylvester.com" target="_blank" rel="noopener">
       <small data-i18n="developedBy">entwickelt von</small>
       <img src="/assets/cylvester-digital-art-support.svg" alt="CYLVESTER digital art support" width="118" height="18">

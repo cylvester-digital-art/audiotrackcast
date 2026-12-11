@@ -8,6 +8,8 @@ User-visible changes to AudioTrackCast. Versions follow
 
 - Plugin window: credits for ORCHESTRATING SMARTPHONES and the funding by
   the Cultural Office of Cologne in the footer (DE/EN).
+- Listener page: the same credits above the CYLVESTER logo, and a level
+  meter under the play button that shows audio is arriving.
 
 ## 0.1.0 (2026-12-07)
 

@@ -95,6 +95,7 @@ function start() {
   reconnectDelay = 1000;
   signaling === "local" ? connectLocal() : connect();
   statsTimer = setInterval(updateStats, 1000);
+  startMeter();
 }
 
 function stop() {
@@ -104,6 +105,7 @@ function stop() {
   clearTimeout(reconnectTimer);
   clearInterval(statsTimer);
   clearInterval(liveTimer);
+  stopMeter();
   leaveLocal();
   closePeer();
   if (ws) {
@@ -399,6 +401,67 @@ async function updateStats() {
   };
   // For diagnostics (browser console); nothing technical is shown on the page.
   window.audioTrackCastStats = stats;
+}
+
+// --- Level meter ------------------------------------------------------------
+// Shows that audio is arriving. Reads the received level from the WebRTC
+// stats, so the audio path itself is untouched (no Web Audio graph).
+
+const meterBar = $("meter-bar");
+const METER_FLOOR_DB = -60;
+const METER_RELEASE_DB_PER_S = 24;
+let meterPoll = null;
+let meterFrame = 0;
+let meterTarget = METER_FLOOR_DB; // latest reading, dBFS
+let meterShown = METER_FLOOR_DB;  // drawn value, falls back slowly
+let meterLastTime = 0;
+let lastEnergy = null;
+
+async function readLevel() {
+  if (!pc || document.visibilityState !== "visible") return;
+  let inbound = null;
+  (await pc.getStats()).forEach((entry) => {
+    if (entry.type === "inbound-rtp" && entry.kind === "audio") inbound = entry;
+  });
+  if (!inbound) return;
+  let level = null;
+  // Average level since the last reading, from the energy counters ...
+  if (typeof inbound.totalAudioEnergy === "number" && typeof inbound.totalSamplesDuration === "number") {
+    const energy = { e: inbound.totalAudioEnergy, d: inbound.totalSamplesDuration };
+    if (lastEnergy && energy.d > lastEnergy.d) level = Math.sqrt((energy.e - lastEnergy.e) / (energy.d - lastEnergy.d));
+    lastEnergy = energy;
+  }
+  // ... or the browser's own recent level.
+  if (level === null && typeof inbound.audioLevel === "number") level = inbound.audioLevel;
+  if (level === null) return;
+  meterTarget = level > 0 ? Math.max(METER_FLOOR_DB, 20 * Math.log10(level)) : METER_FLOOR_DB;
+}
+
+function drawMeter(time) {
+  const seconds = meterLastTime ? (time - meterLastTime) / 1000 : 0;
+  meterLastTime = time;
+  meterShown = meterTarget >= meterShown
+    ? meterTarget
+    : Math.max(meterTarget, meterShown - METER_RELEASE_DB_PER_S * seconds);
+  const fraction = (meterShown - METER_FLOOR_DB) / -METER_FLOOR_DB;
+  meterBar.style.transform = `scaleX(${fraction.toFixed(3)})`;
+  meterFrame = requestAnimationFrame(drawMeter);
+}
+
+function startMeter() {
+  stopMeter();
+  meterPoll = setInterval(() => readLevel().catch(() => {}), 100);
+  meterFrame = requestAnimationFrame(drawMeter);
+}
+
+function stopMeter() {
+  clearInterval(meterPoll);
+  cancelAnimationFrame(meterFrame);
+  meterPoll = null;
+  meterTarget = meterShown = METER_FLOOR_DB;
+  meterLastTime = 0;
+  lastEnergy = null;
+  meterBar.style.transform = "scaleX(0)";
 }
 
 // --- Wiring -----------------------------------------------------------------

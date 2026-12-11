@@ -133,6 +133,16 @@ footer a {
   text-decoration: none;
   opacity: 0.7;
 }
+footer .credits {
+  margin: 0 0 4px;
+  max-width: 100%;
+  font-size: 11px;
+  line-height: 1.4;
+  letter-spacing: 0.02em;
+  color: var(--soft);
+  text-align: center;
+  text-wrap: balance;
+}
 footer small { font-size: 11px; letter-spacing: 0.02em; }
 footer img { width: 118px; height: auto; display: block; opacity: 0.55; }
 footer a.source { font-size: 10px; letter-spacing: 0.04em; color: var(--soft); opacity: 0.5; text-decoration: none; }
