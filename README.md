@@ -64,9 +64,11 @@ Scan the QR code someone shows you and tap **Play**.
 
 > **Forking?** Replace `cylvester-digital-art/audiotrackcast` with your repository's path
 > in the button link above, the clone command in
-> [docs/deploy-cloudflare.md](docs/deploy-cloudflare.md), the source-code link
-> in `relay/public/*.html`, and `AUDIOTRACKCAST_DOCS_URL` in
-> `plugin/CMakeLists.txt` (help button).
+> [docs/deploy-cloudflare.md](docs/deploy-cloudflare.md), and
+> `AUDIOTRACKCAST_DOCS_URL` in `plugin/CMakeLists.txt` (help button). If you
+> run a modified plugin for others, AGPL-3.0 section 13 asks you to offer
+> them your source code, e.g. with a link on the listener page
+> (`relay/public/listen.html`).
 
 ### Build from source
 Only needed to change the code: [docs/building.md](docs/building.md).
