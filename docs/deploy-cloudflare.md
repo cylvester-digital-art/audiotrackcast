@@ -225,7 +225,7 @@ password, see [shared-relay.md](shared-relay.md).
 ## Updating
 
 When a new version of AudioTrackCast changes the relay, update it. A plugin
-that needs a newer relay says so (*Relay veraltet / Relay outdated*).
+that needs a newer relay says so (*Relay-Version veraltet / Relay out of date*).
 
 1. Get the new relay files as in [step 3](#3-get-the-relay-files) (with git:
    run `git pull` in the project folder instead).
@@ -328,9 +328,9 @@ Plugins using it can no longer connect.
 | `wrangler login` doesn't open a browser | Copy the link the terminal shows into your browser. |
 | *You need to register a workers.dev subdomain* | Run `npm run deploy` again and type a subdomain when asked, or set one in the dashboard under **Workers & Pages**. |
 | *Authentication error* / *Not logged in* during deploy | Your sign-in expired. Run `npx wrangler login` again. |
-| Plugin: *Falsches Passwort / Wrong password* | Check the password; it is case sensitive. Set a new one with `npm run password`. |
-| Plugin: *Relay veraltet / Relay outdated* | Update the relay ([Updating](#updating)). |
-| Plugin: *Plugin veraltet / Plugin outdated* | Install the newer plugin ([installing.md](installing.md)). |
+| Plugin: *Passwort ungültig / Incorrect password* | Check the password; it is case sensitive. Set a new one with `npm run password`. |
+| Plugin: *Relay-Version veraltet / Relay out of date* | Update the relay ([Updating](#updating)). |
+| Plugin: *Plugin-Version veraltet / Plugin out of date* | Install the newer plugin ([installing.md](installing.md)). |
 | Phones show *Keine Verbindung / No connection* | Their network blocks peer-to-peer connections; try another network, or add a [TURN fallback](#optional-turn-fallback). |
 
 ## For developers: run the relay locally

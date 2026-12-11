@@ -6,6 +6,12 @@ User-visible changes to AudioTrackCast. Versions follow
 
 ## Unreleased
 
+## 0.2.0 (2026-12-11)
+
+Relay owners: update your relay to get the new listener page
+([deploy-cloudflare.md](docs/deploy-cloudflare.md#updating)). Plugin and
+relay 0.1.0 and 0.2.0 work together in any combination.
+
 - Plugin window: credits for ORCHESTRATING SMARTPHONES and the funding by
   the Cultural Office of Cologne in the footer (DE/EN).
 - Listener page: the same credits above the CYLVESTER logo, and a level
