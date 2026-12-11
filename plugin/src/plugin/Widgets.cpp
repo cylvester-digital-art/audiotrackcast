@@ -46,12 +46,13 @@ void ToggleSwitch::paintButton (juce::Graphics& g, bool highlighted, bool)
     const float radius = track.getHeight() * 0.5f;
 
     const auto off = colour::white.withAlpha (highlighted ? 0.16f : 0.11f);
-    g.setColour (off.interpolatedWith (colour::accent, position));
+    g.setColour (off.interpolatedWith (colour::green, position));
     g.fillRoundedRectangle (track, radius);
 
     const float knobSize = track.getHeight() - 6.0f;
     const float x = track.getX() + 3.0f + position * (track.getWidth() - knobSize - 6.0f);
-    g.setColour (colour::white.withAlpha (0.55f + 0.4f * position));
+    // White knob when off; dark on the bright green when on.
+    g.setColour (colour::white.withAlpha (0.55f).interpolatedWith (colour::black, position));
     g.fillEllipse (x, track.getY() + 3.0f, knobSize, knobSize);
 
     auto label = getLocalBounds().withTrimmedLeft (58);

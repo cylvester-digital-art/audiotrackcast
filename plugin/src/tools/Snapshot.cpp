@@ -5,6 +5,7 @@
 // --en shows English (default German) without changing the saved choice.
 // --1x renders at normal (non-Retina) resolution instead of 2x.
 // --demo shows a made-up link, relay and status for documentation
+// --ready: like --demo, but with no listeners yet ("Ready")
 // screenshots: no real link, address or password appears.
 // Also writes the QR code as the "Save QR" button does, next to it (out-qr.png).
 #include "plugin/PluginEditor.h"
@@ -24,7 +25,9 @@ int main (int argc, char* argv[])
     args.removeString ("--en");
     const float scale = args.contains ("--1x") ? 1.0f : 2.0f;
     args.removeString ("--1x");
-    const bool demo = args.contains ("--demo");
+    const bool ready = args.contains ("--ready"); // demo without listeners
+    args.removeString ("--ready");
+    const bool demo = ready || args.contains ("--demo");
     args.removeString ("--demo");
     ui::Language::get().set (english ? 1 : 0, false);
 
@@ -44,8 +47,8 @@ int main (int argc, char* argv[])
         processor.setPassword ("example-password");
         audiotrackcast::Broadcaster::Status status;
         status.state = audiotrackcast::Broadcaster::State::Online;
-        status.listenersConnected = 12;
-        status.listenersJoined = 12;
+        status.listenersConnected = ready ? 0 : 12;
+        status.listenersJoined = ready ? 0 : 12;
         processor.setDemo ("https://relay.example.com/l/example-listen-id", status);
     }
 

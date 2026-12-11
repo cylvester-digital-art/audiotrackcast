@@ -13,6 +13,7 @@ namespace colour
 const juce::Colour black { 0xff141414 };   // palette black: window
 const juce::Colour white { 0xfffffafa };   // palette white
 const juce::Colour accent { 0xffe64600 };  // palette orange: on air, live, clip
+const juce::Colour green { 0xff00ffb4 };   // palette green: transmitting, ready
 const juce::Colour deep { 0xff0c0c0c };    // recessed areas (meter, fields)
 const juce::Colour strong = white.withAlpha (0.86f);
 const juce::Colour soft = white.withAlpha (0.50f);

@@ -27,8 +27,8 @@ let statsTimer = null;
 let wakeLock = null;
 let connectTimeout = null;
 
-// Status: a dot and one or two words (keys in assets/i18n.js), no
-// explanations. state: "live", "wait", "error" or "" (unknown).
+// Status: a dot top left; the words (keys in assets/i18n.js) are for screen
+// readers only. state: "live", "wait", "error" or "" (unknown).
 let shown = { state: "", key: "" };
 
 function show(state, key = "") {
@@ -40,7 +40,7 @@ function show(state, key = "") {
 }
 
 function setPlayLabel() {
-  $("play").setAttribute("aria-label", i18n.t(wanted ? "stop" : "play"));
+  $("play").setAttribute("aria-checked", String(wanted && !document.body.classList.contains("blocked")));
 }
 
 i18n.onChange(() => {
@@ -100,7 +100,7 @@ function start() {
 
 function stop() {
   wanted = false;
-  document.body.classList.remove("playing", "failed", "waiting");
+  document.body.classList.remove("playing", "failed", "waiting", "blocked");
   setPlayLabel();
   clearTimeout(reconnectTimer);
   clearInterval(statsTimer);
@@ -312,7 +312,12 @@ function createPeer() {
   pc.ontrack = (event) => {
     const stream = event.streams[0] || new MediaStream([event.track]);
     player.srcObject = stream;
-    player.play().catch(() => show("error", "tapAgain"));
+    player.play().catch(() => {
+      // The browser wants another tap: show the switch as off until then.
+      document.body.classList.add("blocked");
+      setPlayLabel();
+      show("error", "tapAgain");
+    });
   };
   pc.onicecandidate = (event) => {
     if (event.candidate?.candidate) {
@@ -409,11 +414,14 @@ async function updateStats() {
 
 const meterBar = $("meter-bar");
 const METER_FLOOR_DB = -60;
-const METER_RELEASE_DB_PER_S = 24;
+// The stats give a new reading only every 100 ms. The bar glides towards it
+// on every frame instead of jumping: quick to rise, slow to fall.
+const METER_ATTACK_S = 0.09;
+const METER_RELEASE_S = 0.45;
 let meterPoll = null;
 let meterFrame = 0;
 let meterTarget = METER_FLOOR_DB; // latest reading, dBFS
-let meterShown = METER_FLOOR_DB;  // drawn value, falls back slowly
+let meterShown = METER_FLOOR_DB;  // drawn value, glides towards the reading
 let meterLastTime = 0;
 let lastEnergy = null;
 
@@ -438,13 +446,13 @@ async function readLevel() {
 }
 
 function drawMeter(time) {
-  const seconds = meterLastTime ? (time - meterLastTime) / 1000 : 0;
+  // Frame time, capped so a stalled frame (tab switch) cannot cause a jump.
+  const seconds = meterLastTime ? Math.min(0.05, (time - meterLastTime) / 1000) : 0;
   meterLastTime = time;
-  meterShown = meterTarget >= meterShown
-    ? meterTarget
-    : Math.max(meterTarget, meterShown - METER_RELEASE_DB_PER_S * seconds);
-  const fraction = (meterShown - METER_FLOOR_DB) / -METER_FLOOR_DB;
-  meterBar.style.transform = `scaleX(${fraction.toFixed(3)})`;
+  const tau = meterTarget > meterShown ? METER_ATTACK_S : METER_RELEASE_S;
+  meterShown += (meterTarget - meterShown) * (1 - Math.exp(-seconds / tau));
+  const fraction = Math.min(1, Math.max(0, (meterShown - METER_FLOOR_DB) / -METER_FLOOR_DB));
+  meterBar.style.transform = `scaleX(${fraction.toFixed(4)})`;
   meterFrame = requestAnimationFrame(drawMeter);
 }
 
@@ -466,7 +474,18 @@ function stopMeter() {
 
 // --- Wiring -----------------------------------------------------------------
 
-$("play").addEventListener("click", () => (wanted ? stop() : start()));
+$("play").addEventListener("click", () => {
+  if (document.body.classList.contains("blocked")) {
+    document.body.classList.remove("blocked");
+    setPlayLabel();
+    player.play().then(() => show("live", "live")).catch(() => {
+      document.body.classList.add("blocked");
+      setPlayLabel();
+    });
+    return;
+  }
+  wanted ? stop() : start();
+});
 $("retry").addEventListener("click", () => {
   document.body.classList.remove("failed");
   closePeer();

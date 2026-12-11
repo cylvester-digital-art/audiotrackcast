@@ -10,8 +10,7 @@ const LANGUAGES = {
   de: {
     name: "Deutsch",
     strings: {
-      play: "Abspielen",
-      stop: "Stopp",
+      audio: "Ton",
       retry: "Erneut versuchen",
       language: "Sprache",
       developedBy: "entwickelt von",
@@ -34,8 +33,7 @@ const LANGUAGES = {
   en: {
     name: "English",
     strings: {
-      play: "Play",
-      stop: "Stop",
+      audio: "Audio",
       retry: "Try again",
       language: "Language",
       developedBy: "developed by",

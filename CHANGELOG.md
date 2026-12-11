@@ -9,7 +9,11 @@ User-visible changes to AudioTrackCast. Versions follow
 - Plugin window: credits for ORCHESTRATING SMARTPHONES and the funding by
   the Cultural Office of Cologne in the footer (DE/EN).
 - Listener page: the same credits above the CYLVESTER logo, and a level
-  meter under the play button that shows audio is arriving.
+  meter that shows audio is arriving.
+- Listener page: a large audio on/off switch (red off, green on) replaces
+  the play button; the status is a single dot in the top left corner
+  (green live, grey not live, red error).
+- Plugin: the Transmit switch and the Ready dot use the CI green.
 
 ## 0.1.0 (2026-12-07)
 

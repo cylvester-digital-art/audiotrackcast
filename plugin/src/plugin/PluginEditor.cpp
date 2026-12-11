@@ -418,7 +418,7 @@ void AudioTrackCastEditor::paint (juce::Graphics& g)
     switch (statusTone)
     {
         case Tone::live:    g.setColour (colour::accent); g.fillEllipse (dot); break;
-        case Tone::good:    g.setColour (colour::white);  g.fillEllipse (dot); break;
+        case Tone::good:    g.setColour (colour::green);  g.fillEllipse (dot); break;
         case Tone::neutral: g.setColour (colour::faint);  g.fillEllipse (dot); break;
         case Tone::problem: g.setColour (colour::strong); g.drawEllipse (dot.reduced (0.75f), 1.5f); break;
     }
