@@ -84,6 +84,8 @@ const std::array<Row, (size_t) Text::count> table { {
     /* addressChangedTitle */ { "Netzwerkadresse geändert", "Network address changed" },
     /* addressChangedText */  { "Der Link dieses Presets nutzte %1, dieser Computer hat jetzt %2. Gedruckte QR-Codes zeigen auf die alte Adresse. Abhilfe: feste IP-Adresse im Router (DHCP-Reservierung) oder Netzwerk wählen.",
                                 "This preset's link used %1; this computer now has %2. Printed QR codes point to the old address. Fix: a fixed IP address in the router (DHCP reservation), or choose the network." },
+    /* creditProject */       { "Entwickelt für ORCHESTRATING SMARTPHONES.", "Made for ORCHESTRATING SMARTPHONES." },
+    /* creditFunding */       { "Gefördert durch das Kulturamt der Stadt Köln.", "Funded by the Cultural Office of Cologne." },
 } };
 
 constexpr const char* settingsKey = "language";

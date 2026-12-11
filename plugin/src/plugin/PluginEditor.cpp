@@ -453,6 +453,12 @@ void AudioTrackCastEditor::paint (juce::Graphics& g)
     g.setColour (colour::soft);
     g.setFont (ui::bodyFont (15.0f));
     g.drawText ("v" AUDIOTRACKCAST_VERSION, margin, height - footerHeight, 140, footerHeight, juce::Justification::centredLeft);
+
+    // Credits, bottom centre (between version and logo)
+    const auto credits = juce::Rectangle<int> (margin + 150, height - footerHeight, width - 2 * (margin + 150), footerHeight).withSizeKeepingCentre (width - 2 * (margin + 150), 38);
+    g.setFont (ui::bodyFont (14.0f));
+    g.drawText (tr (Text::creditProject), credits.withHeight (19), juce::Justification::centred);
+    g.drawText (tr (Text::creditFunding), credits.withTrimmedTop (19), juce::Justification::centred);
 }
 
 void AudioTrackCastEditor::resized()

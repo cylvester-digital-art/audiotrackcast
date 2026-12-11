@@ -26,6 +26,7 @@ enum class Text
     loadTitle, loadText, loadUnsaved, load,
     deleteTitle, deleteText, importFailed, saveFailed,
     addressChangedTitle, addressChangedText,
+    creditProject, creditFunding,
     count
 };
 

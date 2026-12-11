@@ -6,6 +6,9 @@ User-visible changes to AudioTrackCast. Versions follow
 
 ## Unreleased
 
+- Plugin window: credits for ORCHESTRATING SMARTPHONES and the funding by
+  the Cultural Office of Cologne in the footer (DE/EN).
+
 ## 0.1.0 (2026-12-07)
 
 First release.
