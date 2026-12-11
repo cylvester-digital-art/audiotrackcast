@@ -84,7 +84,8 @@ consider keeping only the Releases page and removing `builds/`.
 - Make the repository public. The **Deploy to Cloudflare** button only works
   for public repositories.
 - If you move the repository, update its address in `README.md` (Deploy
-  button), `docs/deploy-cloudflare.md` (clone command) and
+  button), `docs/deploy-cloudflare.md` (clone command), the source-code
+  link in `relay/public/listen.html` and `index.html`, and
   `AUDIOTRACKCAST_DOCS_URL` in `plugin/CMakeLists.txt` (help button).
 - Turn on **Settings → Security → Private vulnerability reporting** (only
   available for public repositories); `SECURITY.md` refers to it.

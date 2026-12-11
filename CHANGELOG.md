@@ -24,7 +24,6 @@ relay 0.1.0 and 0.2.0 work together in any combination.
 - Plugin: clearer labels in German (formal "Sie") and English, e.g.
   Broadcast, Bitrate, Share, Relay server, Open in browser, Save QR code,
   Generate new link, Off air.
-- Listener page: no source-code link in the footer.
 
 ## 0.1.0 (2026-12-07)
 
