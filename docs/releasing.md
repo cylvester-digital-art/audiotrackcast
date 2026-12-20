@@ -9,7 +9,7 @@ code, and how to publish a release.
 
 | What | Where | Example |
 |---|---|---|
-| Plugin version | `project(AudioTrackCast VERSION …)` in `plugin/CMakeLists.txt` | `0.2.0` |
+| Plugin version | `project(AudioTrackCast VERSION …)` in `plugin/CMakeLists.txt` | `0.2.1` |
 | Relay version | `"version"` in `relay/package.json` | `0.2.0` |
 | Signaling protocol | `protocolVersion` in `plugin/src/core/StreamKey.h`, `PROTOCOL_VERSION` and `MIN_PLUGIN_PROTOCOL` in `relay/src/protocol.js` | `1` |
 

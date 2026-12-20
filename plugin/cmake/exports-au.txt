@@ -1,0 +1,3 @@
+# Symbols the Audio Unit bundle exports on macOS (see CMakeLists.txt).
+_AudioTrackCastAUFactory
+_JuceAUFactory

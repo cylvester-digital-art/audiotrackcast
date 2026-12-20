@@ -1,0 +1,5 @@
+# Symbols the VST3 bundle exports on macOS (see CMakeLists.txt): the VST3
+# factory and the bundle entry / exit functions hosts call on macOS.
+_GetPluginFactory
+_bundleEntry
+_bundleExit

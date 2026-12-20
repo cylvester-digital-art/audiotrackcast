@@ -50,6 +50,11 @@ jobs:
           echo "Running $cli"
           "$cli" --selftest
 
+      # Only the DAW entry points may be exported; see plugin/CMakeLists.txt.
+      - name: Check exported symbols
+        if: runner.os == 'macOS'
+        run: scripts/check-exports.sh plugin/build/AudioTrackCast_artefacts
+
       - name: Package
         shell: bash
         run: |

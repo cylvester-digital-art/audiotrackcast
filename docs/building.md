@@ -81,6 +81,20 @@ npm run check
 
 `check` bundles the Worker without deploying it.
 
+### Exported symbols (macOS)
+
+On macOS the VST3 and the Audio Unit export only their entry points, listed
+in `plugin/cmake/exports-vst3.txt` and `plugin/cmake/exports-au.txt`. The
+plug-in bundles libdatachannel, plog, usrsctp, libjuice, libSRTP, Mbed TLS
+and Opus. If their symbols were exported, macOS could merge them with
+another plug-in's copy of the same library in the DAW and crash it (fixed in
+0.2.1). Keep the lists as they are; if you rename the plug-in, update the AU
+factory name in `exports-au.txt`. CI checks this; locally:
+
+```bash
+scripts/check-exports.sh plugin/build/AudioTrackCast_artefacts
+```
+
 ## Releases and prebuilt plug-ins
 
 GitHub Actions (`.github/workflows/plugin.yml`) builds macOS (universal) and

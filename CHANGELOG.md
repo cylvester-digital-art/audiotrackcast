@@ -6,6 +6,20 @@ User-visible changes to AudioTrackCast. Versions follow
 
 ## Unreleased
 
+## 0.2.1 (2026-12-20)
+
+Plug-in update only. The relay is unchanged (still 0.2.0); relay owners
+need not redeploy.
+
+- macOS: fixed a possible DAW crash when AudioTrackCast is loaded together
+  with other plug-ins. The plug-in exported about 3,800 internal symbols of
+  its bundled libraries (libdatachannel, plog, usrsctp, libjuice, libSRTP,
+  Mbed TLS, Opus), some of them weak. macOS merges weak symbols of the same
+  name across all plug-ins in a host, so a plug-in with its own copy of one
+  of these libraries could share AudioTrackCast's objects, such as plog's
+  logger, and crash the DAW. The VST3 and the Audio Unit now export only
+  their entry points. Windows was not affected.
+
 ## 0.2.0 (2026-12-11)
 
 Relay owners: update your relay to get the new listener page

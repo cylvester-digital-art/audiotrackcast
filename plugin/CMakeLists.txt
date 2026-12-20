@@ -7,7 +7,7 @@ if(APPLE AND NOT CMAKE_OSX_ARCHITECTURES)
 endif()
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
 
-project(AudioTrackCast VERSION 0.2.0 LANGUAGES C CXX)
+project(AudioTrackCast VERSION 0.2.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -129,6 +129,23 @@ juce_add_plugin(AudioTrackCast
     VST3_CATEGORIES Fx Network
     AU_MAIN_TYPE kAudioUnitType_Effect
     COPY_PLUGIN_AFTER_BUILD ${AUDIOTRACKCAST_COPY_AFTER_BUILD})
+
+# macOS: export only the entry points the DAW calls. The plug-in bundles
+# libdatachannel, plog, usrsctp, libjuice, libSRTP, Mbed TLS and Opus, which
+# are built with public symbols, some of them weak (e.g. plog's logger
+# singleton). dyld merges weak symbols of the same name across every plug-in
+# loaded in the host, so another plug-in with its own copy of one of these
+# libraries could end up sharing (and freeing) AudioTrackCast's objects and
+# crash the DAW. With an export list everything else stays private.
+if(APPLE)
+    foreach(format IN ITEMS VST3 AU)
+        if(TARGET AudioTrackCast_${format})
+            string(TOLOWER "${format}" format_lower)
+            target_link_options(AudioTrackCast_${format} PRIVATE
+                "LINKER:-exported_symbols_list,${CMAKE_CURRENT_SOURCE_DIR}/cmake/exports-${format_lower}.txt")
+        endif()
+    endforeach()
+endif()
 
 # Local mode runs a web server inside the plugin. Sandboxed AU hosts
 # (GarageBand) only allow that if the AU declares it. JUCE writes the AU's
