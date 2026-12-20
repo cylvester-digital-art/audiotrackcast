@@ -60,16 +60,21 @@ consider keeping only the Releases page and removing `builds/`.
 
 ## Publish a release
 
-1. Set the new version in `plugin/CMakeLists.txt` and `relay/package.json`.
+1. Set the new version in `plugin/CMakeLists.txt`, and in `relay/package.json`
+   if the relay changed (a plug-in-only release such as 0.2.1 keeps the
+   relay's version).
 2. In `CHANGELOG.md`, rename **Unreleased** to the version and date and add a
    new empty **Unreleased** section.
 3. Commit, refresh `builds/` (above) and push.
 4. Tag and push the tag:
 
    ```bash
-   git tag v0.2.0
+   git tag -a v0.2.0 -m "AudioTrackCast 0.2.0"
    git push origin v0.2.0
    ```
+
+   If the tagged commit's message contains `[skip ci]`, GitHub skips the tag
+   build too. Then start it by hand: `gh workflow run plugin.yml --ref v0.2.0`.
 
    The *Plugin* workflow builds both platforms again and publishes a GitHub
    Release with `AudioTrackCast-v0.2.0-macOS.zip` and
