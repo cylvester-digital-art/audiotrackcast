@@ -87,8 +87,6 @@ public:
             == NO_ERROR;
     }
 
-    bool isOpen() const override { return connected; }
-
     void close() override
     {
         // Waits for a running callback on another thread; re-entrant from

@@ -5,6 +5,7 @@
 
 #include "SelfTest.h"
 
+#include "core/JsonUtil.h"
 #include "core/OpusStreamEncoder.h"
 #include "core/Preset.h"
 #include "core/StreamEngine.h"
@@ -17,7 +18,9 @@
 #include <cmath>
 #include <future>
 #include <iostream>
+#include <mutex>
 #include <thread>
+#include <utility>
 
 using namespace audiotrackcast;
 
@@ -214,6 +217,246 @@ bool localModeTest()
     return ok;
 }
 
+// Waits until the condition holds; false after the timeout.
+template <typename Condition>
+bool eventually (std::chrono::seconds timeout, Condition&& condition)
+{
+    const auto end = std::chrono::steady_clock::now() + timeout;
+    while (! condition())
+    {
+        if (std::chrono::steady_clock::now() > end)
+            return false;
+        std::this_thread::sleep_for (std::chrono::milliseconds (20));
+    }
+    return true;
+}
+
+// A relay with one waiting phone, both on this computer.
+class FakeRelay
+{
+public:
+    FakeRelay() : server (configuration()), url ("ws://127.0.0.1:" + std::to_string (server.port()) + "/ws/publish?v=1")
+    {
+        server.onClient ([this] (std::shared_ptr<rtc::WebSocket> client) {
+            std::shared_ptr<rtc::WebSocket> previous; // destroyed after unlocking: that waits for callbacks
+            {
+                const std::scoped_lock lock (mutex);
+                previous = std::exchange (plugin, client);
+            }
+            client->onOpen ([this, weak = std::weak_ptr (client)] {
+                ++connections;
+                if (auto c = weak.lock())
+                    c->send (std::string (R"({"type":"welcome","listeners":["phone"],"iceServers":[{"urls":"stun:127.0.0.1:9"}]})"));
+            });
+            client->onMessage ([this, weak = std::weak_ptr (client)] (rtc::message_variant data) {
+                const auto* text = std::get_if<std::string> (&data);
+                if (text == nullptr)
+                    return;
+                const auto message = json::parse (*text);
+                if (message["type"].toString() == "signal")
+                    onSignal (message["data"]);
+                else if (answersPings)
+                    if (auto c = weak.lock())
+                        c->send (std::string (R"({"type":"pong"})"));
+            });
+        });
+    }
+
+    ~FakeRelay()
+    {
+        server.stop();
+        dropPlugin();
+        replacePhone (nullptr);
+    }
+
+    void dropPlugin()
+    {
+        std::shared_ptr<rtc::WebSocket> client;
+        {
+            const std::scoped_lock lock (mutex);
+            client = std::exchange (plugin, nullptr);
+        }
+        if (client != nullptr)
+            client->forceClose();
+    }
+
+    std::atomic<bool> answersPings { true };
+    std::atomic<bool> phoneTakesOffers { true };
+    std::atomic<int> connections { 0 };
+    std::atomic<int> offers { 0 };
+    std::atomic<int> packets { 0 }; // audio packets the phone received
+
+private:
+    static rtc::WebSocketServer::Configuration configuration()
+    {
+        rtc::WebSocketServer::Configuration config;
+        config.port = 0; // any free one
+        config.bindAddress = "127.0.0.1";
+        return config;
+    }
+
+    void replacePhone (std::shared_ptr<rtc::PeerConnection> next)
+    {
+        {
+            const std::scoped_lock lock (mutex);
+            std::swap (phone, next);
+        }
+        if (next != nullptr)
+            next->close();
+    }
+
+    // Only called by the plugin connection's thread.
+    void onSignal (const juce::var& data)
+    {
+        if (const auto description = data["description"]; description.isObject())
+        {
+            ++offers;
+            if (! phoneTakesOffers)
+                return;
+            replacePhone (std::make_shared<rtc::PeerConnection>());
+            phone->onLocalDescription ([this] (rtc::Description answer) {
+                reply (json::object ({ { "description", json::object ({ { "type", "answer" }, { "sdp", juce::String (std::string (answer)) } }) } }));
+            });
+            phone->onLocalCandidate ([this] (rtc::Candidate candidate) {
+                reply (json::object ({ { "candidate", json::object ({ { "candidate", juce::String (candidate.candidate()) },
+                                                                       { "mid", juce::String (candidate.mid()) } }) } }));
+            });
+            phone->onTrack ([this] (std::shared_ptr<rtc::Track> received) {
+                received->onMessage ([this] (rtc::message_variant) { ++packets; });
+                track = received;
+            });
+            phone->setRemoteDescription (rtc::Description (description["sdp"].toString().toStdString(), "offer"));
+        }
+        else if (phoneTakesOffers && phone != nullptr)
+        {
+            const auto candidate = data["candidate"];
+            phone->addRemoteCandidate (rtc::Candidate (candidate["candidate"].toString().toStdString(), candidate["mid"].toString().toStdString()));
+        }
+    }
+
+    void reply (const juce::var& data)
+    {
+        std::shared_ptr<rtc::WebSocket> client;
+        {
+            const std::scoped_lock lock (mutex);
+            client = plugin;
+        }
+        if (client != nullptr && client->isOpen())
+            client->send (json::toString (json::object ({ { "type", "signal" }, { "from", "phone" }, { "data", data } })));
+    }
+
+    std::mutex mutex; // guards `plugin` and `phone`; never call into libdatachannel while holding it
+    std::shared_ptr<rtc::WebSocket> plugin;
+    std::shared_ptr<rtc::PeerConnection> phone;
+    std::shared_ptr<rtc::Track> track;
+    rtc::WebSocketServer server;
+
+public:
+    const std::string url;
+};
+
+// Internet mode: audio must survive a lost relay connection.
+bool relayTest()
+{
+    using namespace std::chrono_literals;
+    using State = Broadcaster::State;
+    FakeRelay relay;
+    Broadcaster broadcaster;
+
+    std::atomic<bool> sending { true };
+    std::thread audio ([&] {
+        const uint8_t packet[] { 0xfc, 0xff, 0xfe }; // an Opus frame of silence
+        for (double time = 0.0; sending; time += 0.02)
+        {
+            broadcaster.sendAudio (packet, sizeof (packet), time);
+            std::this_thread::sleep_for (20ms);
+        }
+    });
+    auto playing = [&] { return broadcaster.getStatus().listenersConnected == 1; };
+    auto online = [&] { return broadcaster.getStatus().state == State::Online; };
+    auto audioArrives = [&] {
+        const int before = relay.packets;
+        std::this_thread::sleep_for (300ms);
+        return relay.packets > before + 5;
+    };
+
+    broadcaster.startRelay (relay.url, 128000);
+    bool ok = check ("relay connection", eventually (10s, online) && eventually (10s, playing) && audioArrives());
+
+    // The current listener page ignores offers while audio arrives.
+    relay.phoneTakesOffers = false;
+    relay.dropPlugin();
+    ok &= check ("relay lost", eventually (5s, [&] { return ! online(); }));
+    ok &= check ("audio while the relay is gone", playing() && audioArrives());
+    ok &= check ("relay reconnect", eventually (10s, online) && eventually (5s, [&] { return relay.offers == 2; }));
+    ok &= check ("audio after the reconnect", playing() && audioArrives());
+
+    // Pages up to 0.2.1 take the new offer.
+    relay.phoneTakesOffers = true;
+    relay.dropPlugin();
+    ok &= check ("new connection takes over", eventually (10s, [&] { return relay.offers == 3; })
+                                                  && eventually (10s, audioArrives) && playing()
+                                                  && broadcaster.getStatus().listenersJoined == 1);
+
+    const auto start = std::chrono::steady_clock::now();
+    broadcaster.stop();
+    const bool quick = std::chrono::steady_clock::now() - start < 500ms;
+    std::this_thread::sleep_for (200ms);
+    ok &= check ("relay stop", quick && broadcaster.getStatus().listenersJoined == 0 && ! audioArrives());
+
+    sending = false;
+    audio.join();
+    return ok;
+}
+
+// A connection that is dead without having been closed must be noticed.
+bool silentRelayTest()
+{
+    using namespace std::chrono_literals;
+    FakeRelay relay;
+    relay.answersPings = false;
+    Broadcaster broadcaster;
+    broadcaster.startRelay (relay.url, 128000);
+    return check ("silent relay noticed", eventually (40s, [&] { return relay.connections >= 2; }));
+}
+
+// Plug-ins removed at any moment of connecting, as when a project is closed.
+// This relay does not use libdatachannel, so the plug-in is its last user and
+// has to shut it down.
+bool relayShutdownTest()
+{
+    using namespace std::chrono_literals;
+    using Clock = std::chrono::steady_clock;
+
+    httplib::Server relay;
+    relay.WebSocket ("/ws/publish", [] (const httplib::Request&, httplib::ws::WebSocket& plugin) {
+        plugin.send (R"({"type":"welcome","listeners":["phone"],"iceServers":[]})");
+        for (std::string message; plugin.read (message);) {}
+    });
+    const int port = relay.bind_to_any_port ("127.0.0.1");
+    std::thread server ([&] { relay.listen_after_bind(); });
+    relay.wait_until_ready();
+
+    auto slowest = Clock::duration::zero();
+    auto removeAfter = [&] (const std::string& url, std::chrono::milliseconds delay) {
+        auto broadcaster = std::make_unique<Broadcaster>();
+        broadcaster->startRelay (url, 128000);
+        std::this_thread::sleep_for (delay);
+        const auto start = Clock::now();
+        broadcaster.reset();
+        slowest = std::max (slowest, Clock::now() - start);
+    };
+    for (int i = 0; i < 20; ++i)
+        removeAfter ("ws://127.0.0.1:" + std::to_string (port) + "/ws/publish", i * 20ms);
+    for (int i = 0; i < 5; ++i)
+        removeAfter ("ws://192.0.2.1:9/", i * 100ms); // never answers
+
+    relay.stop();
+    server.join();
+    std::cout << "slowest removal: " << std::chrono::duration<double> (slowest).count() << " s\n";
+    return check ("relay shutdown", slowest < 1s);
+}
+
 // Presets: a saved preset brings back exactly the same link and settings.
 bool presetTest()
 {
@@ -252,26 +495,42 @@ bool presetTest()
     folder.getFile().deleteRecursively();
     return ok;
 }
-} // namespace
-
-int selfTest()
+bool keyTest()
 {
     // Must match relay/test/protocol.test.mjs.
-    const auto id = listenIdForKey ("audiotrackcast-test-key");
-    const bool keyOk = isValidPublishKey (generatePublishKey());
-    const bool urlOk = publishSocketUrl ("relay.example.com/", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "p w")
-                    == "wss://relay.example.com/ws/publish?v=1&key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&pass=p%20w";
+    bool ok = check ("listen id", listenIdForKey ("audiotrackcast-test-key") == "sHAUd-vlpW0nbiqTD1AO4Q");
+    ok &= check ("key generation", isValidPublishKey (generatePublishKey()));
+    ok &= check ("publish url", publishSocketUrl ("relay.example.com/", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "p w")
+                                    == "wss://relay.example.com/ws/publish?v=1&key=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA&pass=p%20w");
     const auto code = parseRelayInput ("https://relay.example.com/#abc%20def");
     const auto plain = parseRelayInput ("relay.example.com");
-    const bool codeOk = code.server == "https://relay.example.com/" && code.password == "abc def" && code.hasPassword
-                     && plain.server == "relay.example.com" && ! plain.hasPassword;
-    std::cout << "listen id: " << id << (id == "sHAUd-vlpW0nbiqTD1AO4Q" ? " (ok)" : " (MISMATCH)") << "\n"
-              << "key generation: " << (keyOk ? "ok" : "FAILED") << "\n"
-              << "publish url: " << (urlOk ? "ok" : "FAILED") << "\n"
-              << "connect code: " << (codeOk ? "ok" : "FAILED") << "\n";
-    const bool presetOk = presetTest();
-    const bool ratesOk = sampleRateTest();
-    const bool localOk = localModeTest();
-    const bool audienceOk = audienceTest();
-    return id == "sHAUd-vlpW0nbiqTD1AO4Q" && keyOk && urlOk && codeOk && presetOk && ratesOk && localOk && audienceOk ? 0 : 1;
+    ok &= check ("connect code", code.server == "https://relay.example.com/" && code.password == "abc def" && code.hasPassword
+                                     && plain.server == "relay.example.com" && ! plain.hasPassword);
+    return ok;
+}
+} // namespace
+
+int selfTest (const juce::String& only)
+{
+    const std::pair<const char*, bool (*)()> tests[] {
+        { "keys", keyTest },
+        { "presets", presetTest },
+        { "rates", sampleRateTest },
+        { "local", localModeTest },
+        { "audience", audienceTest },
+        { "relay", relayTest },
+        { "shutdown", relayShutdownTest },
+        { "silence", silentRelayTest }, // takes 25 s
+    };
+
+    bool ok = true, found = false;
+    for (const auto& [name, test] : tests)
+    {
+        if (only.isEmpty() || only == name)
+        {
+            found = true;
+            ok &= test();
+        }
+    }
+    return ok && found ? 0 : 1;
 }

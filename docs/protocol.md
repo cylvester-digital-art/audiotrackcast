@@ -78,7 +78,7 @@ Relay → phone:
 |---|---|
 | `{type:"welcome", role:"listener", protocol, id, live, iceServers}` | connected |
 | `{type:"live"}` | publisher (re)connected; an offer follows |
-| `{type:"ended"}` | publisher left |
+| `{type:"ended"}` | publisher went off air or lost the relay |
 | `{type:"signal", data}` | offer or ICE candidate from the plugin |
 | `{type:"error", code:"full"}` then close 4029 | listener limit reached |
 
@@ -86,7 +86,27 @@ Phone → relay: `{type:"signal", data}` with the answer or a candidate.
 
 `data` is `{description:{type,sdp}}` or `{candidate:{candidate,mid}}`.
 `{"type":"ping"}` is answered with `{"type":"pong"}` without waking the
-Durable Object.
+Durable Object. The plugin pings every 10 s and treats the connection as dead
+after 25 s without any message.
+
+### Losing the relay
+
+Audio flows directly between plugin and phone, so a lost signaling connection
+does not end it:
+
+- The plugin keeps its peers and reconnects. It then sends an offer to every
+  listener in `welcome`, including those still playing. An existing peer keeps
+  sending until the new one is open, and stays if the offer is not answered
+  within 30 s.
+- The page keeps playing as long as audio packets arrive, and ignores offers
+  meanwhile. If the audio stops later, it reconnects to get a fresh offer.
+- If only the phone loses the relay, `listener-left` ends its connection and it
+  starts over when it is back.
+- Going off air closes the peers. The page then receives no more packets and
+  shows the stream as paused.
+
+Plugins and pages up to 0.2.1 start over instead (a short interruption); they
+work with newer ones in any combination.
 
 ## Local mode (plugin's own web server)
 

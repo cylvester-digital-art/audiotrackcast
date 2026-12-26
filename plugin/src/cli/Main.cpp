@@ -6,7 +6,7 @@
 //   audiotrackcast-cli --server http://localhost:8787 [--password PW]   (Internet mode)
 //   audiotrackcast-cli --local [--port 47800]                         (Local mode)
 //       [--key KEY] [--file song.wav] [--seconds 30] [--rate 44100] [--bitrate 128000]
-//   audiotrackcast-cli --selftest
+//   audiotrackcast-cli --selftest [group]
 
 #include "SelfTest.h"
 
@@ -52,7 +52,7 @@ int main (int argc, char* argv[])
         args.add (juce::String::fromUTF8 (argv[i]));
 
     if (args.contains ("--selftest"))
-        return selfTest();
+        return selfTest (argument (args, "--selftest"));
 
     // --server also accepts a connect code (address#password).
     const bool local = args.contains ("--local");

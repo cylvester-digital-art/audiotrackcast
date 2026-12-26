@@ -26,6 +26,9 @@ let statusTimer = null;
 let statsTimer = null;
 let wakeLock = null;
 let connectTimeout = null;
+let signals = Promise.resolve(); // relay messages are handled one after the other
+let onAir = false;               // relay mode: the plugin is connected to the relay
+let offerIgnored = false;        // relay mode: see onPeerSignal()
 
 // Status: a dot top left; the words (keys in assets/i18n.js) are for screen
 // readers only. state: "live", "wait", "error" or "" (unknown).
@@ -126,23 +129,41 @@ function send(message) {
   if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message));
 }
 
+// The audio comes directly from the plugin, so it keeps playing without the
+// relay.
 function connect() {
-  show("wait", "connecting");
-  ws = new WebSocket(`${wsBase}/ws/listen/${listenId}`);
-  ws.onmessage = (event) => onSignal(JSON.parse(event.data));
+  if (!connected()) show("wait", "connecting");
+  const socket = new WebSocket(`${wsBase}/ws/listen/${listenId}`);
+  ws = socket;
+  ws.onmessage = (event) => {
+    signals = signals.then(() => (ws === socket ? onSignal(JSON.parse(event.data)) : undefined)).catch(() => {});
+  };
   ws.onclose = (event) => {
     ws = null;
-    closePeer();
     if (!wanted) return;
-    if (event.code === 4029) {
-      show("error", "full");
-      document.body.classList.add("failed");
-      return;
+    if (!connected()) {
+      closePeer();
+      if (event.code === 4029) {
+        show("error", "full");
+        document.body.classList.add("failed");
+        return;
+      }
+      show("wait", "connecting");
     }
-    show("wait", "connecting");
     reconnectTimer = setTimeout(connect, reconnectDelay);
     reconnectDelay = Math.min(reconnectDelay * 2, 10000);
   };
+}
+
+// Asks the plugin for a fresh offer. Does not wait for the old socket to close,
+// which can take the browser ten seconds.
+function reconnect() {
+  clearTimeout(reconnectTimer);
+  if (ws) {
+    ws.onclose = null;
+    ws.close();
+  }
+  connect();
 }
 
 async function onSignal(message) {
@@ -150,20 +171,23 @@ async function onSignal(message) {
     case "welcome":
       reconnectDelay = 1000;
       if (message.iceServers?.length) iceServers = message.iceServers;
-      message.live ? show("wait", "connecting") : show("wait", "notLive");
+      onAir = message.live;
+      if (!connected()) show("wait", onAir ? "connecting" : "notLive");
       break;
     case "live":
-      show("wait", "connecting");
+      onAir = true;
+      if (!connected()) show("wait", "connecting");
       break;
     case "ended":
-      closePeer();
-      show("wait", "paused");
+      // Off air, or the plugin only lost the relay.
+      onAir = false;
+      if (!(await audioArrives())) audioStopped();
       break;
     case "signal":
       await onPeerSignal(message.data);
       break;
     case "error":
-      if (message.code === "full") show("error", "full");
+      if (message.code === "full" && !connected()) show("error", "full");
       break;
   }
 }
@@ -306,8 +330,39 @@ function closePeer() {
   }
 }
 
+function connected() {
+  return pc?.connectionState === "connected";
+}
+
+async function packetsReceived() {
+  let packets = 0;
+  (await pc?.getStats())?.forEach((entry) => {
+    if (entry.type === "inbound-rtp" && entry.kind === "audio") packets = entry.packetsReceived;
+  });
+  return packets;
+}
+
+// Browsers may take long to notice that the other side closed the connection,
+// so this looks for packets, for half a second.
+async function audioArrives() {
+  if (!connected()) return false;
+  const before = await packetsReceived();
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  return connected() && (await packetsReceived()) > before;
+}
+
+// Relay mode: the plugin has closed the connection.
+function audioStopped() {
+  closePeer();
+  if (!wanted) return;
+  show("wait", onAir ? "connecting" : "paused");
+  if (onAir) reconnect(); // otherwise an offer comes when the plugin is back
+}
+
 function createPeer() {
   closePeer();
+  offerIgnored = false;
+  silentSeconds = 0;
   pc = new RTCPeerConnection({ iceServers });
   pc.ontrack = (event) => {
     const stream = event.streams[0] || new MediaStream([event.track]);
@@ -344,6 +399,7 @@ function createPeer() {
 }
 
 async function failDirect() {
+  if (signaling === "relay" && (!onAir || offerIgnored)) return audioStopped();
   closePeer();
   if (signaling === "local") {
     leaveLocal();
@@ -361,13 +417,20 @@ async function failDirect() {
 
 async function onPeerSignal(data) {
   if (data.description?.type === "offer") {
+    // After a relay dropout the plugin sends everybody a new offer. Whoever
+    // still hears the stream does not need it.
+    if (await audioArrives()) {
+      offerIgnored = true;
+      return;
+    }
+    if (!wanted) return;
     const peer = createPeer();
     await peer.setRemoteDescription(data.description);
     const answer = await peer.createAnswer();
     answer.sdp = preferStereo(answer.sdp);
     await peer.setLocalDescription(answer);
     send({ type: "signal", data: { description: { type: "answer", sdp: peer.localDescription.sdp } } });
-  } else if (data.candidate && pc) {
+  } else if (data.candidate && pc && !offerIgnored) {
     try {
       await pc.addIceCandidate({ candidate: data.candidate.candidate, sdpMid: data.candidate.mid ?? "0" });
     } catch {}
@@ -378,6 +441,8 @@ async function onPeerSignal(data) {
 
 let lastEmitted = 0;
 let lastDelay = 0;
+let lastPackets = 0;
+let silentSeconds = 0; // without a single packet
 
 async function updateStats() {
   if (!pc) return;
@@ -389,6 +454,9 @@ async function updateStats() {
     if (entry.type === "codec") codecs.set(entry.id, entry);
   });
   if (!inbound) return;
+  silentSeconds = inbound.packetsReceived === lastPackets ? silentSeconds + 1 : 0;
+  lastPackets = inbound.packetsReceived;
+  if (signaling === "relay" && silentSeconds >= 3 && (!onAir || offerIgnored)) return audioStopped();
   const codec = codecs.get(inbound.codecId);
   // Average jitter-buffer delay over the last interval.
   const emitted = inbound.jitterBufferEmittedCount || 0;
@@ -489,9 +557,7 @@ $("play").addEventListener("click", () => {
 $("retry").addEventListener("click", () => {
   document.body.classList.remove("failed");
   closePeer();
-  if (signaling === "local") connectLocal();
-  else if (ws) ws.close(); // reconnecting asks the plugin for a fresh offer
-  else connect();
+  signaling === "local" ? connectLocal() : reconnect();
 });
 // Tell the plugin when the page goes away, so the listener count is right.
 window.addEventListener("pagehide", leaveLocal);
