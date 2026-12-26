@@ -29,19 +29,26 @@ public:
     void setPacketCallback (PacketCallback callback) { onPacket = std::move (callback); }
     void setBitrate (int bitsPerSecond);
     void setInputSampleRate (double rate);
-    double getInputSampleRate() const { return inputRate; }
 
     // Pushes audio at the input sample rate.
     void push (const float* left, const float* right, int numSamples);
     void reset();
 
 private:
-    void appendResampled (const float* left, const float* right, int numSamples);
-    void encodeReadyFrames();
+    void appendResampled (const float* const* inputs, int numSamples);
+    void stage (int channel, const float* input, int numSamples);
+    void appendToFrame (const float* const* samples, int numSamples);
+    void encodeFrame();
 
     OpusEncoder* encoder = nullptr;
     PacketCallback onPacket;
     double inputRate = 48000.0;
+
+    // Host rates above 48 kHz: removes what 48 kHz cannot carry before
+    // resampling. The interpolator does not filter; without this, ultrasonic
+    // content would fold back into the audible range.
+    std::vector<float> lowPass;               // FIR taps, empty = not needed
+    std::vector<float> filterInput[channels]; // last taps-1 samples, then the new chunk
 
     juce::WindowedSincInterpolator interpolators[channels];
     std::vector<float> staging[channels];  // input-rate samples awaiting resampling

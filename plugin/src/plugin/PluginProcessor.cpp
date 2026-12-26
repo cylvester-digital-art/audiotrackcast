@@ -25,14 +25,12 @@ AudioTrackCastProcessor::AudioTrackCastProcessor()
     : AudioProcessor (BusesProperties()
                           .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
-      parameters (*this, nullptr, "AudioTrackCast", createLayout()),
-      key (audiotrackcast::generatePublishKey()),
-      server (AUDIOTRACKCAST_DEFAULT_SERVER)
+      parameters (*this, nullptr, "AudioTrackCast", createLayout())
 {
+    settings.key = audiotrackcast::generatePublishKey();
     // New instances start in Local mode unless the build has a relay preset.
-    localMode = server.isEmpty();
-    lanAddresses = audiotrackcast::findLanAddresses();
-    applyConfig();
+    settings.server = AUDIOTRACKCAST_DEFAULT_SERVER;
+    settings.localMode = settings.server.isEmpty();
     startTimerHz (10);
 }
 
@@ -51,6 +49,7 @@ bool AudioTrackCastProcessor::isBusesLayoutSupported (const BusesLayout& layouts
 void AudioTrackCastProcessor::prepareToPlay (double sampleRate, int)
 {
     engine.prepare (sampleRate);
+    active = true; // the timer starts the stream
 }
 
 void AudioTrackCastProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
@@ -66,10 +65,13 @@ void AudioTrackCastProcessor::processBlock (juce::AudioBuffer<float>& buffer, ju
         buffer.clear (ch, 0, buffer.getNumSamples());
 }
 
-// Parameters can change on the audio thread (automation); configuration is
-// applied from the message thread instead.
+// Parameters and settings can change on other threads (automation, project
+// loading); they are applied from the message thread.
 void AudioTrackCastProcessor::timerCallback()
 {
+    if (! active)
+        return;
+
     // Network addresses change when Wi-Fi switches; look again every 2 s.
     if (--ticksUntilAddressRefresh <= 0)
     {
@@ -79,18 +81,39 @@ void AudioTrackCastProcessor::timerCallback()
     applyConfig();
 }
 
+AudioTrackCastProcessor::Settings AudioTrackCastProcessor::getSettings() const
+{
+    const juce::ScopedLock lock (settingsLock);
+    return settings;
+}
+
+// Message thread only.
+template <typename Fn>
+void AudioTrackCastProcessor::changeSettings (Fn&& change)
+{
+    {
+        const juce::ScopedLock lock (settingsLock);
+        change (settings);
+    }
+    applyConfig();
+}
+
 void AudioTrackCastProcessor::applyConfig()
 {
+    if (! active)
+        return;
+
+    const auto now = getSettings();
     audiotrackcast::StreamEngine::Config config;
     config.transmit = parameters.getRawParameterValue ("transmit")->load() > 0.5f;
     const auto index = juce::jlimit (0, (int) std::size (bitrates) - 1,
                                      (int) parameters.getRawParameterValue ("bitrate")->load());
     config.bitrate = bitrates[index];
-    config.local = localMode;
-    config.localPort = localPort;
-    config.server = server;
-    config.key = key;
-    config.password = password;
+    config.local = now.localMode;
+    config.localPort = now.localPort;
+    config.server = now.server;
+    config.key = now.key;
+    config.password = now.password;
     engine.configure (config);
 }
 
@@ -100,72 +123,77 @@ juce::String AudioTrackCastProcessor::getListenUrl() const
     if (demoUrl.isNotEmpty())
         return demoUrl;
 #endif
-    if (! localMode)
-        return audiotrackcast::listenUrl (server, key);
+    const auto now = getSettings();
+    if (! now.localMode)
+        return audiotrackcast::listenUrl (now.server, now.key);
 
     // The server may have moved to the next free port.
     const int port = engine.getStatus().localPort;
-    return port > 0 ? audiotrackcast::localListenUrl (getEffectiveAddress(), port, key) : juce::String();
+    return port > 0 ? audiotrackcast::localListenUrl (getEffectiveAddress(), port, now.key) : juce::String();
 }
 
 juce::String AudioTrackCastProcessor::getEffectiveAddress() const
 {
+    const auto chosen = getLocalAddress();
     for (const auto& lan : lanAddresses)
-        if (lan.address == localAddress)
-            return localAddress;
+        if (lan.address == chosen)
+            return chosen;
     return lanAddresses.empty() ? juce::String() : lanAddresses.front().address;
 }
 
 void AudioTrackCastProcessor::setLocalMode (bool shouldBeLocal)
 {
-    localMode = shouldBeLocal;
-    applyConfig();
+    changeSettings ([&] (Settings& s) { s.localMode = shouldBeLocal; });
 }
 
 void AudioTrackCastProcessor::setLocalPort (int port)
 {
-    localPort = juce::jlimit (1024, 65535, port);
-    applyConfig();
+    changeSettings ([&] (Settings& s) { s.localPort = juce::jlimit (1024, 65535, port); });
 }
 
 void AudioTrackCastProcessor::setLocalAddress (const juce::String& address)
 {
-    localAddress = address;
+    changeSettings ([&] (Settings& s) { s.localAddress = address; });
 }
 
 void AudioTrackCastProcessor::setServer (const juce::String& input)
 {
     // Accepts a plain address or a connect code (address#password).
     const auto relay = audiotrackcast::parseRelayInput (input);
-    server = relay.server;
-    if (relay.hasPassword)
-        password = relay.password;
-    applyConfig();
+    changeSettings ([&] (Settings& s) {
+        s.server = relay.server;
+        if (relay.hasPassword)
+            s.password = relay.password;
+    });
 }
 
 void AudioTrackCastProcessor::setPassword (const juce::String& newPassword)
 {
-    password = newPassword;
-    applyConfig();
+    changeSettings ([&] (Settings& s) { s.password = newPassword; });
 }
 
 void AudioTrackCastProcessor::createNewLink()
 {
-    key = audiotrackcast::generatePublishKey();
-    applyConfig();
+    changeSettings ([] (Settings& s) { s.key = audiotrackcast::generatePublishKey(); });
+}
+
+void AudioTrackCastProcessor::setPresetName (const juce::String& name)
+{
+    changeSettings ([&] (Settings& s) { s.presetName = name; });
 }
 
 audiotrackcast::Preset AudioTrackCastProcessor::makePreset (const juce::String& name) const
 {
+    const auto now = getSettings();
     audiotrackcast::Preset preset;
     preset.name = name.trim();
-    preset.key = key;
-    preset.local = localMode;
-    preset.server = server;
-    preset.password = password;
-    preset.localPort = localPort;
-    preset.localAddress = localAddress;
-    preset.linkAddress = localMode ? getEffectiveAddress() : juce::String();
+    preset.key = now.key;
+    preset.local = now.localMode;
+    preset.server = now.server;
+    preset.password = now.password;
+    preset.localPort = now.localPort;
+    preset.localAddress = now.localAddress;
+    preset.linkAddress = now.localMode ? getEffectiveAddress() : juce::String();
     const auto index = juce::jlimit (0, (int) std::size (bitrates) - 1, (int) parameters.getRawParameterValue ("bitrate")->load());
     preset.bitrateKbps = bitrates[index] / 1000;
     return preset;
@@ -173,14 +201,6 @@ audiotrackcast::Preset AudioTrackCastProcessor::makePreset (const juce::String& 
 
 void AudioTrackCastProcessor::applyPreset (const audiotrackcast::Preset& preset)
 {
-    key = preset.key;
-    localMode = preset.local;
-    server = preset.server;
-    password = preset.password;
-    localPort = juce::jlimit (1024, 65535, preset.localPort);
-    localAddress = preset.localAddress;
-    presetName = preset.name;
-
     // Nearest available quality.
     int index = 0;
     for (int i = 0; i < (int) std::size (bitrates); ++i)
@@ -189,19 +209,28 @@ void AudioTrackCastProcessor::applyPreset (const audiotrackcast::Preset& preset)
     if (auto* parameter = parameters.getParameter ("bitrate"))
         parameter->setValueNotifyingHost (parameter->convertTo0to1 ((float) index));
 
-    applyConfig();
+    changeSettings ([&] (Settings& s) {
+        s.key = preset.key;
+        s.localMode = preset.local;
+        s.server = preset.server;
+        s.password = preset.password;
+        s.localPort = juce::jlimit (1024, 65535, preset.localPort);
+        s.localAddress = preset.localAddress;
+        s.presetName = preset.name;
+    });
 }
 
 void AudioTrackCastProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
+    const auto now = getSettings();
     auto state = parameters.copyState();
-    state.setProperty ("key", key, nullptr);
-    state.setProperty ("server", server, nullptr);
-    state.setProperty ("password", password, nullptr);
-    state.setProperty ("mode", localMode ? "local" : "internet", nullptr);
-    state.setProperty ("localPort", localPort, nullptr);
-    state.setProperty ("localAddress", localAddress, nullptr);
-    state.setProperty ("preset", presetName, nullptr);
+    state.setProperty ("key", now.key, nullptr);
+    state.setProperty ("server", now.server, nullptr);
+    state.setProperty ("password", now.password, nullptr);
+    state.setProperty ("mode", now.localMode ? "local" : "internet", nullptr);
+    state.setProperty ("localPort", now.localPort, nullptr);
+    state.setProperty ("localAddress", now.localAddress, nullptr);
+    state.setProperty ("preset", now.presetName, nullptr);
     if (auto xml = state.createXml())
         copyXmlToBinary (*xml, destData);
 }
@@ -213,21 +242,26 @@ void AudioTrackCastProcessor::setStateInformation (const void* data, int sizeInB
         return;
 
     auto state = juce::ValueTree::fromXml (*xml);
-    if (const auto savedKey = state.getProperty ("key").toString(); audiotrackcast::isValidPublishKey (savedKey))
-        key = savedKey;
-    server = state.getProperty ("server", server).toString();
-    password = state.getProperty ("password").toString();
-    const auto mode = state.getProperty ("mode").toString();
-    localMode = mode.isNotEmpty() ? mode == "local" : server.isEmpty();
-    localPort = juce::jlimit (1024, 65535, (int) state.getProperty ("localPort", 47800));
-    localAddress = state.getProperty ("localAddress").toString();
-    presetName = state.getProperty ("preset").toString();
+    {
+        const juce::ScopedLock lock (settingsLock);
+        if (const auto savedKey = state.getProperty ("key").toString(); audiotrackcast::isValidPublishKey (savedKey))
+            settings.key = savedKey;
+        settings.server = state.getProperty ("server", settings.server).toString();
+        settings.password = state.getProperty ("password").toString();
+        const auto mode = state.getProperty ("mode").toString();
+        settings.localMode = mode.isNotEmpty() ? mode == "local" : settings.server.isEmpty();
+        settings.localPort = juce::jlimit (1024, 65535, (int) state.getProperty ("localPort", 47800));
+        settings.localAddress = state.getProperty ("localAddress").toString();
+        settings.presetName = state.getProperty ("preset").toString();
+    }
+    ++restoreCount; // the timer applies it, and the editor shows it
     parameters.replaceState (state);
-    applyConfig();
 }
 
 juce::AudioProcessorEditor* AudioTrackCastProcessor::createEditor()
 {
+    active = true;
+    timerCallback(); // so the window opens with the link
     return new AudioTrackCastEditor (*this);
 }
 

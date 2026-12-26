@@ -8,6 +8,8 @@
 #include <condition_variable>
 #include <mutex>
 #include <thread>
+#include <utility>
+#include <vector>
 
 namespace audiotrackcast
 {
@@ -16,6 +18,12 @@ namespace
 using Clock = std::chrono::steady_clock;
 using namespace std::chrono_literals;
 using State = Broadcaster::State;
+
+// The relay answers pings. If nothing arrives for this long, the connection
+// is dead even if the system has not noticed (e.g. after a Wi-Fi change).
+constexpr auto pingInterval = 10s;
+constexpr auto silenceLimit = 25s;
+constexpr auto unconnectedTimeout = std::chrono::seconds (30);
 
 // Used when the relay does not send its own list.
 juce::var defaultIceServers()
@@ -41,33 +49,39 @@ struct RelayLink::Impl : std::enable_shared_from_this<Impl>
     int bitrate = 128000;
 
     std::shared_ptr<SignalingSocket> socket;
+    std::vector<std::shared_ptr<SignalingSocket>> retired; // to be closed by the supervisor
     juce::var iceServers;
     uint64_t generation = 0; // bumped per connection; callbacks from older ones are ignored
-    uint64_t hubEpoch = 0;   // the hub epoch of the current connection
+    uint64_t hubEpoch = 0;   // the hub epoch since the last start()
 
     State state = State::Off;
     juce::String message;
     int failures = 0;
     Clock::time_point nextAttempt {};
     Clock::time_point lastPing {};
+    Clock::time_point lastHeard {};
 
     std::thread supervisor;
 
-    // Takes the socket out of the shared state so it can be closed (and the
-    // hub reset) after unlocking.
-    std::shared_ptr<SignalingSocket> detachLocked()
+    // Ends the current connection. The supervisor closes the socket, since
+    // that may wait for a callback.
+    void retireSocketLocked()
     {
-        auto detached = std::move (socket);
-        socket.reset();
+        if (socket != nullptr)
+            retired.push_back (std::exchange (socket, nullptr));
         ++generation;
-        return detached;
     }
 
-    void closeDetached (const std::shared_ptr<SignalingSocket>& detached)
+    // The connection was lost. Phones that are already connected do not need
+    // it (audio goes to them directly), so they are left alone.
+    void connectionLostLocked()
     {
-        hub->reset();
-        if (detached != nullptr)
-            detached->close();
+        retireSocketLocked();
+        if (wanted && state != State::Replaced && state != State::Rejected)
+        {
+            state = State::Connecting;
+            scheduleRetryLocked();
+        }
     }
 
     void scheduleRetryLocked()
@@ -83,6 +97,7 @@ struct RelayLink::Impl : std::enable_shared_from_this<Impl>
         while (! quit)
         {
             wake.wait_for (lock, 250ms);
+            closeRetired (lock);
             if (quit)
                 break;
 
@@ -91,14 +106,33 @@ struct RelayLink::Impl : std::enable_shared_from_this<Impl>
             {
                 connect (lock);
             }
-            else if (socket != nullptr && now - lastPing > 25s)
+            else if (socket != nullptr && now - lastHeard > silenceLimit)
+            {
+                connectionLostLocked();
+                message = "The relay does not answer";
+            }
+            else if (socket != nullptr && now - lastPing > pingInterval)
             {
                 lastPing = now;
-                auto current = socket;
+                const auto current = socket;
                 lock.unlock();
                 current->send (R"({"type":"ping"})");
+                hub->removeUnconnected (unconnectedTimeout);
                 lock.lock();
             }
+        }
+        closeRetired (lock);
+    }
+
+    void closeRetired (std::unique_lock<std::mutex>& lock)
+    {
+        while (! retired.empty())
+        {
+            const auto closing = std::exchange (retired, {});
+            lock.unlock();
+            for (const auto& old : closing)
+                old->close();
+            lock.lock();
         }
     }
 
@@ -127,7 +161,7 @@ struct RelayLink::Impl : std::enable_shared_from_this<Impl>
         auto ws = SignalingSocket::create (std::move (callbacks));
 
         socket = ws;
-        lastPing = Clock::now();
+        lastPing = lastHeard = Clock::now();
         const auto target = url;
 
         lock.unlock();
@@ -145,10 +179,7 @@ struct RelayLink::Impl : std::enable_shared_from_this<Impl>
         lock.lock();
 
         if (! opened && gen == generation)
-        {
-            socket.reset();
-            scheduleRetryLocked();
-        }
+            connectionLostLocked();
     }
 
     // --- Signaling ---------------------------------------------------------
@@ -171,19 +202,12 @@ struct RelayLink::Impl : std::enable_shared_from_this<Impl>
 
     void onSocketClosed (uint64_t gen)
     {
-        std::shared_ptr<SignalingSocket> detached;
         {
             const std::scoped_lock lock (mutex);
             if (gen != generation)
                 return;
-            detached = detachLocked();
-            if (wanted && state != State::Replaced && state != State::Rejected)
-            {
-                state = State::Connecting;
-                scheduleRetryLocked();
-            }
+            connectionLostLocked();
         }
-        closeDetached (detached);
         wake.notify_all();
     }
 
@@ -191,21 +215,27 @@ struct RelayLink::Impl : std::enable_shared_from_this<Impl>
     {
         const auto msg = json::parse (text);
         const auto type = msg["type"].toString();
+        {
+            const std::scoped_lock lock (mutex);
+            if (gen != generation)
+                return;
+            lastHeard = Clock::now();
+        }
 
         if (type == "welcome")
         {
-            // A fresh relay session: start a new hub epoch for its listeners.
-            const auto epoch = hub->reset();
             {
                 const std::scoped_lock lock (mutex);
                 if (gen != generation)
                     return;
-                hubEpoch = epoch;
                 const auto servers = msg["iceServers"];
                 iceServers = servers.isArray() && servers.size() > 0 ? servers : defaultIceServers();
                 state = State::Online;
                 message.clear();
             }
+            // After a reconnect this includes phones that are still playing.
+            // The listener page ignores the new offer then; phones that did
+            // lose their connection take it.
             if (auto* array = msg["listeners"].getArray())
                 for (const auto& id : *array)
                     addListener (gen, id.toString().toStdString());
@@ -226,22 +256,29 @@ struct RelayLink::Impl : std::enable_shared_from_this<Impl>
         }
         else if (type == "replaced")
         {
-            const std::scoped_lock lock (mutex);
-            if (gen == generation)
             {
+                const std::scoped_lock lock (mutex);
+                if (gen != generation)
+                    return;
                 state = State::Replaced;
                 message = "Another plugin instance is now using this link";
             }
+            hub->reset(); // its listeners belong to the other instance now
         }
         else if (type == "error")
         {
             const auto code = msg["code"].toString();
-            const std::scoped_lock lock (mutex);
-            if (gen != generation)
-                return;
-            message = msg["message"].toString();
-            if (code == "auth" || code == "invalid-key" || code == "plugin-outdated" || code == "relay-outdated")
-                state = State::Rejected;
+            const bool rejected = code == "auth" || code == "invalid-key" || code == "plugin-outdated" || code == "relay-outdated";
+            {
+                const std::scoped_lock lock (mutex);
+                if (gen != generation)
+                    return;
+                message = msg["message"].toString();
+                if (rejected)
+                    state = State::Rejected;
+            }
+            if (rejected)
+                hub->reset();
         }
     }
 
@@ -294,31 +331,37 @@ RelayLink::RelayLink (std::shared_ptr<PeerHub> hub)
 
 RelayLink::~RelayLink()
 {
-    std::shared_ptr<SignalingSocket> detached;
     {
         const std::scoped_lock lock (impl->mutex);
         impl->quit = true;
         impl->wanted = false;
-        detached = impl->detachLocked();
+        impl->retireSocketLocked();
     }
     impl->wake.notify_all();
-    impl->supervisor.join();
-    impl->closeDetached (detached);
+    impl->supervisor.join(); // closes the socket
+    impl->hub->reset();
 }
 
 void RelayLink::start (const juce::String& publishSocketUrl, int bitrate)
 {
-    std::shared_ptr<SignalingSocket> detached;
+    const auto newUrl = publishSocketUrl.toStdString();
     {
         const std::scoped_lock lock (impl->mutex);
         impl->bitrate = bitrate;
-        const auto newUrl = publishSocketUrl.toStdString();
         const bool needsRestart = ! impl->wanted || newUrl != impl->url
                                || impl->state == State::Replaced || impl->state == State::Rejected;
         if (! needsRestart)
             return;
+        impl->retireSocketLocked();
+        impl->wanted = false; // the supervisor waits until everything is set below
+    }
 
-        detached = impl->detachLocked();
+    // Phones of the previous link or relay go; later callbacks from there
+    // carry an older epoch and are refused.
+    const auto epoch = impl->hub->reset();
+    {
+        const std::scoped_lock lock (impl->mutex);
+        impl->hubEpoch = epoch;
         impl->wanted = ! newUrl.empty();
         impl->url = newUrl;
         impl->state = impl->wanted ? State::Connecting : State::Off;
@@ -326,24 +369,23 @@ void RelayLink::start (const juce::String& publishSocketUrl, int bitrate)
         impl->failures = 0;
         impl->nextAttempt = Clock::now();
     }
-    impl->closeDetached (detached);
     impl->wake.notify_all();
 }
 
 void RelayLink::stop()
 {
-    std::shared_ptr<SignalingSocket> detached;
     {
         const std::scoped_lock lock (impl->mutex);
         if (! impl->wanted && impl->socket == nullptr)
             return;
-        detached = impl->detachLocked();
+        impl->retireSocketLocked();
         impl->wanted = false;
         impl->url.clear();
         impl->state = State::Off;
         impl->message.clear();
     }
-    impl->closeDetached (detached);
+    impl->hub->reset();
+    impl->wake.notify_all();
 }
 
 Broadcaster::State RelayLink::getState (juce::String& message) const

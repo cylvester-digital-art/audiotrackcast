@@ -67,8 +67,6 @@ public:
         }
     }
 
-    bool isOpen() const override { return socket->isOpen(); }
-
     void close() override
     {
         {
@@ -97,7 +95,7 @@ private:
 
     Callbacks callbacks;
     std::shared_ptr<rtc::WebSocket> socket;
-    std::recursive_mutex callbackMutex;
+    std::recursive_mutex callbackMutex; // send() inside a callback may report "closed"
     std::atomic<bool> closed { false };
 };
 } // namespace

@@ -41,6 +41,8 @@ private:
     void commitServer();
     void commitPassword();
     void commitPort();
+    void showSettings();
+    void showRestoredSettings();
     void updateModeControls();
     void updateAddressList (bool force = false);
     void confirmNewLink();
@@ -59,7 +61,6 @@ private:
     void deletePreset();
     void exportPreset();
     void importPreset();
-    void syncFieldsFromProcessor();
     std::optional<audiotrackcast::Preset> selectedPreset() const;
     void showMessage (const juce::String& title, const juce::String& text);
 
@@ -83,6 +84,7 @@ private:
     juce::TextEditor portEditor;
     std::vector<audiotrackcast::LanAddress> shownAddresses;
     juce::String shownSelection;
+    int shownRestore = 0;
 
     // Access
     QrCodeView qr;

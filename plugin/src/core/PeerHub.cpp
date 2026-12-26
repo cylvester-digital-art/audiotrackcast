@@ -11,6 +11,7 @@
 #include <map>
 #include <mutex>
 #include <random>
+#include <utility>
 
 namespace audiotrackcast
 {
@@ -90,7 +91,19 @@ struct Peer
     std::shared_ptr<rtc::Track> track;
     std::atomic<bool> open { false };
     Clock::time_point created = Clock::now();
+
+    // The listener's older connection, still playing until this one is open.
+    // Guarded by the hub's mutex.
+    std::shared_ptr<Peer> previous;
 };
+
+// The connection that carries a listener's audio, or nullptr while connecting.
+const Peer* playingPeer (const std::shared_ptr<Peer>& peer)
+{
+    if (peer->open)
+        return peer.get();
+    return peer->previous != nullptr && peer->previous->open ? peer->previous.get() : nullptr;
+}
 
 void closePeer (const std::shared_ptr<Peer>& peer)
 {
@@ -133,7 +146,7 @@ struct PeerHub::Impl : std::enable_shared_from_this<Impl>
             if (newState == S::Failed || newState == S::Closed)
                 if (auto self = weak.lock())
                     if (auto p = weakPeer.lock())
-                        self->remove (p->id, p);
+                        self->remove (p);
         });
 
         rtc::Description::Audio media ("audio", rtc::Description::Direction::SendOnly);
@@ -151,9 +164,10 @@ struct PeerHub::Impl : std::enable_shared_from_this<Impl>
         packetizer->addToChain (std::make_shared<rtc::RtcpNackResponder>());
         peer->track->setMediaHandler (packetizer);
 
-        peer->track->onOpen ([weakPeer] {
-            if (auto p = weakPeer.lock())
-                p->open = true;
+        peer->track->onOpen ([weak, weakPeer] {
+            if (auto self = weak.lock())
+                if (auto p = weakPeer.lock())
+                    self->opened (p);
         });
         peer->track->onClosed ([weakPeer] {
             if (auto p = weakPeer.lock())
@@ -162,42 +176,94 @@ struct PeerHub::Impl : std::enable_shared_from_this<Impl>
         return peer;
     }
 
-    // Stores the peer under its id unless the epoch is stale. Closes the peer
-    // it replaces (or the new one, if refused). Returns false if refused.
+    // Stores the peer under its id unless the epoch is stale. A connection it
+    // replaces keeps playing until the new one is open. Returns false (and
+    // closes the peer) if refused.
     bool insert (uint64_t peerEpoch, const std::shared_ptr<Peer>& peer)
     {
-        std::shared_ptr<Peer> previous;
+        std::vector<std::shared_ptr<Peer>> closing;
         bool accepted = false;
         {
             const std::scoped_lock lock (mutex);
             if (peerEpoch == epoch)
             {
                 auto& slot = peers[peer->id];
-                previous = slot;
+                if (slot != nullptr)
+                {
+                    auto older = std::exchange (slot->previous, nullptr);
+                    auto playing = slot->open ? slot : older;
+                    closing.push_back (slot->open ? older : slot);
+                    if (playing != nullptr && playing->open)
+                        peer->previous = playing;
+                    else
+                        closing.push_back (playing);
+                }
                 slot = peer;
                 accepted = true;
             }
         }
-        closePeer (previous);
+        for (const auto& old : closing)
+            closePeer (old);
         if (! accepted)
             closePeer (peer);
         return accepted;
     }
 
-    // Removes a listener's peer. If `expected` is given, only removes it if it
-    // is still that peer (not a newer connection from the same listener).
-    void remove (const std::string& id, const std::shared_ptr<Peer>& expected)
+    // The peer's track is open: it takes over from the older connection.
+    void opened (const std::shared_ptr<Peer>& peer)
     {
-        std::shared_ptr<Peer> removed;
+        std::shared_ptr<Peer> replaced;
+        {
+            const std::scoped_lock lock (mutex);
+            peer->open = true;
+            replaced = std::exchange (peer->previous, nullptr);
+        }
+        closePeer (replaced);
+    }
+
+    // Removes one connection. If the listener has an older one that is still
+    // playing, that one stays.
+    void remove (const std::shared_ptr<Peer>& peer)
+    {
+        {
+            const std::scoped_lock lock (mutex);
+            const auto it = peers.find (peer->id);
+            if (it == peers.end())
+                return;
+            if (it->second == peer)
+            {
+                if (auto older = std::exchange (peer->previous, nullptr); older != nullptr && older->open)
+                    it->second = older;
+                else
+                    peers.erase (it);
+            }
+            else if (it->second->previous == peer)
+            {
+                it->second->previous = nullptr;
+            }
+            else
+            {
+                return;
+            }
+        }
+        closePeer (peer);
+    }
+
+    // Removes a listener with all connections.
+    void removeListener (const std::string& id)
+    {
+        std::shared_ptr<Peer> peer, older;
         {
             const std::scoped_lock lock (mutex);
             const auto it = peers.find (id);
-            if (it == peers.end() || (expected != nullptr && it->second != expected))
+            if (it == peers.end())
                 return;
-            removed = it->second;
+            peer = it->second;
+            older = std::exchange (peer->previous, nullptr);
             peers.erase (it);
         }
-        closePeer (removed);
+        closePeer (peer);
+        closePeer (older);
     }
 
     std::shared_ptr<Peer> find (const std::string& id) const
@@ -228,7 +294,10 @@ uint64_t PeerHub::reset()
     {
         const std::scoped_lock lock (impl->mutex);
         for (auto& [id, peer] : impl->peers)
+        {
             closing.push_back (peer);
+            closing.push_back (std::exchange (peer->previous, nullptr));
+        }
         impl->peers.clear();
         newEpoch = ++impl->epoch;
     }
@@ -275,7 +344,7 @@ void PeerHub::addPeer (uint64_t epoch, const std::string& id, const juce::var& i
     catch ([[maybe_unused]] const std::exception& e) // only logged in debug builds
     {
         DBG ("AudioTrackCast: could not create offer: " << e.what());
-        impl->remove (id, peer);
+        impl->remove (peer);
     }
 }
 
@@ -323,7 +392,7 @@ std::string PeerHub::addPeerWithOffer (uint64_t epoch, const std::string& id, in
     {
         DBG ("AudioTrackCast: could not create offer: " << e.what());
     }
-    impl->remove (id, peer);
+    impl->remove (peer);
     return {};
 }
 
@@ -367,14 +436,14 @@ bool PeerHub::applyAnswer (const std::string& id, const std::string& sdp)
     catch ([[maybe_unused]] const std::exception& e) // only logged in debug builds
     {
         DBG ("AudioTrackCast: bad answer from listener: " << e.what());
-        impl->remove (id, peer);
+        impl->remove (peer);
         return false;
     }
 }
 
 void PeerHub::removePeer (const std::string& id)
 {
-    impl->remove (id, nullptr);
+    impl->removeListener (id);
 }
 
 void PeerHub::removeUnconnected (std::chrono::seconds maxAge)
@@ -388,7 +457,7 @@ void PeerHub::removeUnconnected (std::chrono::seconds maxAge)
                 stale.push_back (peer);
     }
     for (const auto& peer : stale)
-        impl->remove (peer->id, peer);
+        impl->remove (peer);
 }
 
 void PeerHub::sendAudio (const uint8_t* data, size_t size, double timestampSeconds)
@@ -398,8 +467,8 @@ void PeerHub::sendAudio (const uint8_t* data, size_t size, double timestampSecon
     {
         const std::scoped_lock lock (impl->mutex);
         for (const auto& [id, peer] : impl->peers)
-            if (peer->open && peer->track != nullptr)
-                targets.push_back (peer->track);
+            if (const auto* playing = playingPeer (peer))
+                targets.push_back (playing->track);
     }
 
     const rtc::FrameInfo info { std::chrono::duration<double> { timestampSeconds } };
@@ -422,7 +491,7 @@ int PeerHub::connectedCount() const
     const std::scoped_lock lock (impl->mutex);
     int count = 0;
     for (const auto& [id, peer] : impl->peers)
-        if (peer->open)
+        if (playingPeer (peer) != nullptr)
             ++count;
     return count;
 }
