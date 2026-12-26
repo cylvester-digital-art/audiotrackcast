@@ -2,6 +2,10 @@
 // Signaling WebSocket via WinHTTP (Windows). Unlike libdatachannel's client
 // on Windows, WinHTTP verifies the relay's TLS certificate against the
 // Windows certificate store, so the publish password cannot be intercepted.
+//
+// WinHTTP runs in asynchronous mode: only then may a connection be cancelled
+// while an operation is pending. One worker thread starts every operation,
+// waits for its result and owns all handles.
 
 #include "SignalingSocket.h"
 
@@ -14,11 +18,13 @@
 #include <windows.h>
 #include <winhttp.h>
 
-#include <atomic>
+#include <condition_variable>
+#include <deque>
 #include <iterator>
 #include <mutex>
 #include <optional>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #ifndef WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY
@@ -58,83 +64,176 @@ std::string describe (const char* step, DWORD error)
     }
 }
 
-class WinHttpSignalingSocket final : public SignalingSocket,
-                                     public std::enable_shared_from_this<WinHttpSignalingSocket>
+class WinHttpSignalingSocket final : public SignalingSocket
 {
 public:
     explicit WinHttpSignalingSocket (Callbacks cb) : callbacks (std::move (cb)) {}
-
-    ~WinHttpSignalingSocket() override
-    {
-        closed = true;
-        const std::scoped_lock lock (handleMutex);
-        closeHandlesLocked();
-    }
+    ~WinHttpSignalingSocket() override { close(); }
 
     void open (const std::string& url) override
     {
-        // The worker thread keeps the object alive until it has finished.
-        std::thread ([self = shared_from_this(), url] { self->run (url); }).detach();
+        worker = std::thread ([this, url] {
+            const auto error = run (url);
+            closeHandles();
+            if (error)
+                fire ([&] { if (callbacks.onError) callbacks.onError (*error); });
+            fire ([&] { if (callbacks.onClosed) callbacks.onClosed(); });
+        });
     }
 
     bool send (const std::string& text) override
     {
-        const std::scoped_lock lock (handleMutex);
-        if (websocket == nullptr || ! connected)
-            return false;
-        return WinHttpWebSocketSend (websocket, WINHTTP_WEB_SOCKET_UTF8_MESSAGE_BUFFER_TYPE,
-                                     (PVOID) text.data(), (DWORD) text.size())
-            == NO_ERROR;
+        {
+            const std::scoped_lock lock (mutex);
+            if (! connected || cancelled)
+                return false;
+            outbox.push_back (text);
+        }
+        changed.notify_all();
+        return true;
     }
 
     void close() override
     {
-        // Waits for a running callback on another thread; re-entrant from
-        // inside a callback.
-        const std::scoped_lock callbackLock (callbackMutex);
-        closed = true;
-        connected = false;
-        const std::scoped_lock lock (handleMutex);
-        closeHandlesLocked(); // cancels any blocking WinHTTP call in run()
+        {
+            const std::scoped_lock lock (mutex);
+            cancelled = true;
+        }
+        changed.notify_all();
+        if (worker.joinable())
+            worker.join();
     }
 
 private:
+    using Error = std::optional<std::string>; // empty: closed normally or cancelled
+
     template <typename Fn>
     void fire (Fn&& fn)
     {
-        const std::scoped_lock lock (callbackMutex);
-        if (! closed)
+        if (! isCancelled())
             fn();
     }
 
-    void fail (const std::string& error)
+    bool isCancelled()
     {
-        connected = false;
-        if (! closed)
-            fire ([&] { if (callbacks.onError) callbacks.onError (error); });
-        fire ([&] { if (callbacks.onClosed) callbacks.onClosed(); });
+        const std::scoped_lock lock (mutex);
+        return cancelled;
     }
 
-    void closeHandlesLocked()
+    // --- Results of asynchronous operations, set by onStatus() ---------------
+
+    struct Results
     {
-        for (auto* handle : { &websocket, &request, &connection, &session })
+        bool requestSent = false;
+        bool headersReceived = false;
+        bool messageRead = false;
+        bool messageWritten = false;
+        WINHTTP_WEB_SOCKET_STATUS read {};
+        DWORD error = NO_ERROR;
+    };
+
+    // Called by WinHTTP on its own threads, or on the worker from inside a
+    // WinHTTP call (so never call WinHTTP while holding `mutex`).
+    static void CALLBACK onStatus (HINTERNET, DWORD_PTR context, DWORD status, LPVOID info, DWORD)
+    {
+        auto* self = reinterpret_cast<WinHttpSignalingSocket*> (context);
+        if (self == nullptr)
+            return;
+
+        // Notify while locked: once the worker has seen the last handle
+        // close, it may end and this object may be deleted.
+        const std::scoped_lock lock (self->mutex);
+        auto& results = self->results;
+        switch (status)
         {
-            if (*handle != nullptr)
-            {
-                WinHttpCloseHandle (*handle);
-                *handle = nullptr;
-            }
+            case WINHTTP_CALLBACK_STATUS_SENDREQUEST_COMPLETE:
+                results.requestSent = true;
+                break;
+            case WINHTTP_CALLBACK_STATUS_HEADERS_AVAILABLE:
+                results.headersReceived = true;
+                break;
+            case WINHTTP_CALLBACK_STATUS_READ_COMPLETE:
+                results.read = *static_cast<WINHTTP_WEB_SOCKET_STATUS*> (info);
+                results.messageRead = true;
+                break;
+            case WINHTTP_CALLBACK_STATUS_WRITE_COMPLETE:
+                results.messageWritten = true;
+                break;
+            case WINHTTP_CALLBACK_STATUS_REQUEST_ERROR:
+                // For a WebSocket this is a WINHTTP_WEB_SOCKET_ASYNC_RESULT,
+                // which begins with the same structure.
+                results.error = static_cast<WINHTTP_ASYNC_RESULT*> (info)->dwError;
+                break;
+            case WINHTTP_CALLBACK_STATUS_HANDLE_CLOSING:
+                --self->watchedHandles;
+                break;
+            default:
+                return;
         }
+        self->changed.notify_all();
     }
 
-    // Returns the handle if the socket is still wanted, else nullptr.
-    HINTERNET current (HINTERNET WinHttpSignalingSocket::* member)
+    // Waits until `done` holds, an operation failed or close() was called.
+    // Returns false in the last two cases.
+    template <typename Condition>
+    bool waitFor (Condition&& done)
     {
-        const std::scoped_lock lock (handleMutex);
-        return closed ? nullptr : this->*member;
+        std::unique_lock lock (mutex);
+        changed.wait (lock, [&] { return cancelled || results.error != NO_ERROR || done(); });
+        return ! cancelled && results.error == NO_ERROR;
     }
 
-    void run (std::string url)
+    Error failure (const char* step)
+    {
+        const std::scoped_lock lock (mutex);
+        if (cancelled)
+            return {};
+        return describe (step, results.error);
+    }
+
+    // Makes WinHTTP report the handle's operations, and its closing, to this.
+    bool watch (HINTERNET handle)
+    {
+        auto context = reinterpret_cast<DWORD_PTR> (this);
+        if (! WinHttpSetOption (handle, WINHTTP_OPTION_CONTEXT_VALUE, &context, sizeof (context)))
+            return false;
+        const std::scoped_lock lock (mutex);
+        ++watchedHandles;
+        return true;
+    }
+
+    // Cancels pending operations and waits until WinHTTP is done with this
+    // object and its buffers.
+    void closeHandles()
+    {
+        {
+            const std::scoped_lock lock (mutex);
+            connected = false;
+        }
+        for (auto* handle : { &websocket, &request, &connection, &session })
+            if (*handle != nullptr)
+                WinHttpCloseHandle (std::exchange (*handle, nullptr));
+
+        std::unique_lock lock (mutex);
+        changed.wait (lock, [this] { return watchedHandles == 0; });
+    }
+
+    // --- Worker thread -----------------------------------------------------------
+
+    Error run (std::string url)
+    {
+        if (auto error = connect (std::move (url)); error || websocket == nullptr)
+            return error;
+        {
+            const std::scoped_lock lock (mutex);
+            connected = true;
+        }
+        fire ([&] { if (callbacks.onOpen) callbacks.onOpen(); });
+        return exchangeMessages();
+    }
+
+    // Leaves `websocket` null if cancelled.
+    Error connect (std::string url)
     {
         // WinHTTP only knows http(s) URLs; the WebSocket upgrade happens below.
         if (url.rfind ("wss://", 0) == 0)
@@ -153,125 +252,139 @@ private:
         parts.dwUrlPathLength = (DWORD) std::size (path);
         parts.dwExtraInfoLength = (DWORD) -1;
         if (! WinHttpCrackUrl (wideUrl.c_str(), 0, 0, &parts))
-            return fail ("Invalid relay address");
+            return "Invalid relay address";
 
         std::wstring target (parts.lpszUrlPath, parts.dwUrlPathLength);
         if (parts.lpszExtraInfo != nullptr)
             target.append (parts.lpszExtraInfo, parts.dwExtraInfoLength); // ?query
         const bool secure = parts.nScheme == INTERNET_SCHEME_HTTPS;
 
-        std::optional<std::string> failure;
-        {
-            const std::scoped_lock lock (handleMutex);
-            if (closed)
-                return;
-            session = WinHttpOpen (L"AudioTrackCast", WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
-                                   WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+        for (const DWORD access : { (DWORD) WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY, (DWORD) WINHTTP_ACCESS_TYPE_DEFAULT_PROXY })
             if (session == nullptr)
-                session = WinHttpOpen (L"AudioTrackCast", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
-                                       WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
-            if (session != nullptr)
-            {
-                // resolve, connect, send: 10 s. Receive: unlimited (idle socket).
-                WinHttpSetTimeouts (session, 10000, 10000, 10000, 0);
-                connection = WinHttpConnect (session, host, parts.nPort, 0);
-            }
-            if (connection != nullptr)
-                request = WinHttpOpenRequest (connection, L"GET", target.c_str(), nullptr, WINHTTP_NO_REFERER,
-                                              WINHTTP_DEFAULT_ACCEPT_TYPES, secure ? WINHTTP_FLAG_SECURE : 0);
-            if (request == nullptr)
-            {
-                failure = describe ("Opening the connection", GetLastError());
-                closeHandlesLocked();
-            }
-            else
-            {
-                WinHttpSetOption (request, WINHTTP_OPTION_UPGRADE_TO_WEB_SOCKET, nullptr, 0);
-            }
+                session = WinHttpOpen (L"AudioTrackCast", access, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, WINHTTP_FLAG_ASYNC);
+        if (session != nullptr)
+        {
+            // resolve, connect, send: 10 s. Receive: unlimited (idle socket).
+            WinHttpSetTimeouts (session, 10000, 10000, 10000, 0);
+            connection = WinHttpConnect (session, host, parts.nPort, 0);
         }
-        if (failure) // reported outside handleMutex
-            return fail (*failure);
+        if (connection != nullptr)
+            request = WinHttpOpenRequest (connection, L"GET", target.c_str(), nullptr, WINHTTP_NO_REFERER,
+                                          WINHTTP_DEFAULT_ACCEPT_TYPES, secure ? WINHTTP_FLAG_SECURE : 0);
+        // The WebSocket handle inherits the callback from the request.
+        if (request == nullptr
+            || WinHttpSetStatusCallback (request, &onStatus, WINHTTP_CALLBACK_FLAG_ALL_NOTIFICATIONS, 0) == WINHTTP_INVALID_STATUS_CALLBACK
+            || ! watch (request)
+            || ! WinHttpSetOption (request, WINHTTP_OPTION_UPGRADE_TO_WEB_SOCKET, nullptr, 0))
+            return describe ("Opening the connection", GetLastError());
 
-        auto* req = current (&WinHttpSignalingSocket::request);
-        if (req == nullptr)
-            return;
-        if (! WinHttpSendRequest (req, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0, 0)
-            || ! WinHttpReceiveResponse (req, nullptr))
-            return fail (describe ("Connecting", GetLastError()));
+        if (! WinHttpSendRequest (request, WINHTTP_NO_ADDITIONAL_HEADERS, 0, WINHTTP_NO_REQUEST_DATA, 0, 0,
+                                  reinterpret_cast<DWORD_PTR> (this)))
+            return describe ("Connecting", GetLastError());
+        if (! waitFor ([this] { return results.requestSent; }))
+            return failure ("Connecting");
+        if (! WinHttpReceiveResponse (request, nullptr))
+            return describe ("Connecting", GetLastError());
+        if (! waitFor ([this] { return results.headersReceived; }))
+            return failure ("Connecting");
 
         DWORD status = 0;
         DWORD size = sizeof (status);
-        WinHttpQueryHeaders (req, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+        WinHttpQueryHeaders (request, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
                              WINHTTP_HEADER_NAME_BY_INDEX, &status, &size, WINHTTP_NO_HEADER_INDEX);
         if (status != 101)
-            return fail ("Relay answered HTTP " + std::to_string (status) + " instead of a WebSocket");
+            return "Relay answered HTTP " + std::to_string (status) + " instead of a WebSocket";
 
-        {
-            const std::scoped_lock lock (handleMutex);
-            if (closed || request == nullptr)
-                return;
-            websocket = WinHttpWebSocketCompleteUpgrade (request, 0);
-            WinHttpCloseHandle (request);
-            request = nullptr;
-            if (websocket == nullptr)
-            {
-                failure = describe ("WebSocket upgrade", GetLastError());
-                closeHandlesLocked();
-            }
-            else
-            {
-                connected = true;
-            }
-        }
-        if (failure)
-            return fail (*failure);
-        fire ([&] { if (callbacks.onOpen) callbacks.onOpen(); });
+        auto* upgraded = WinHttpWebSocketCompleteUpgrade (request, reinterpret_cast<DWORD_PTR> (this));
+        if (upgraded == nullptr)
+            return describe ("WebSocket upgrade", GetLastError());
+        websocket = upgraded;
+        if (! watch (websocket))
+            return describe ("WebSocket upgrade", GetLastError());
+        return {};
+    }
 
-        std::vector<char> buffer (64 * 1024);
-        std::string message;
+    // Receives until the connection ends, and sends what send() queues. One
+    // receive and one send may be pending at the same time.
+    Error exchangeMessages()
+    {
+        bool receiving = false;
         for (;;)
         {
-            auto* ws = current (&WinHttpSignalingSocket::websocket);
-            if (ws == nullptr)
-                return; // close() was called
-
-            DWORD read = 0;
-            WINHTTP_WEB_SOCKET_BUFFER_TYPE type {};
-            const auto error = WinHttpWebSocketReceive (ws, buffer.data(), (DWORD) buffer.size(), &read, &type);
-            if (error != NO_ERROR)
-                return fail (describe ("Receiving", error));
-
-            if (type == WINHTTP_WEB_SOCKET_CLOSE_BUFFER_TYPE)
+            if (! receiving)
             {
-                connected = false;
-                fire ([&] { if (callbacks.onClosed) callbacks.onClosed(); });
-                return;
+                receiving = true;
+                if (const auto error = WinHttpWebSocketReceive (websocket, receiveBuffer.data(), (DWORD) receiveBuffer.size(),
+                                                                  &unusedSize, &unusedType);
+                    error != NO_ERROR)
+                    return describe ("Receiving", error);
             }
 
-            message.append (buffer.data(), read);
-            if (type == WINHTTP_WEB_SOCKET_UTF8_MESSAGE_BUFFER_TYPE)
+            if (! waitFor ([this] { return results.messageRead || results.messageWritten || (sending.empty() && ! outbox.empty()); }))
+                return failure ("The connection");
+
+            bool startSending = false;
+            std::optional<WINHTTP_WEB_SOCKET_STATUS> read;
             {
-                fire ([&] { if (callbacks.onMessage) callbacks.onMessage (message); });
-                message.clear();
+                const std::scoped_lock lock (mutex);
+                if (std::exchange (results.messageWritten, false))
+                    sending.clear();
+                if (std::exchange (results.messageRead, false))
+                    read = results.read;
+                if (sending.empty() && ! outbox.empty())
+                {
+                    sending = std::move (outbox.front()); // must stay in place until written
+                    outbox.pop_front();
+                    startSending = true;
+                }
             }
-            else if (type == WINHTTP_WEB_SOCKET_BINARY_MESSAGE_BUFFER_TYPE)
+
+            if (startSending)
+                if (const auto error = WinHttpWebSocketSend (websocket, WINHTTP_WEB_SOCKET_UTF8_MESSAGE_BUFFER_TYPE,
+                                                             (PVOID) sending.data(), (DWORD) sending.size());
+                    error != NO_ERROR)
+                    return describe ("Sending", error);
+
+            if (read)
             {
-                message.clear(); // the relay never sends binary
+                receiving = false;
+                if (read->eBufferType == WINHTTP_WEB_SOCKET_CLOSE_BUFFER_TYPE)
+                    return {};
+
+                message.append (receiveBuffer.data(), read->dwBytesTransferred);
+                if (message.size() > 1024 * 1024)
+                    return "Relay message too large";
+                if (read->eBufferType == WINHTTP_WEB_SOCKET_UTF8_MESSAGE_BUFFER_TYPE)
+                    fire ([&] { if (callbacks.onMessage) callbacks.onMessage (message); });
+                if (read->eBufferType == WINHTTP_WEB_SOCKET_UTF8_MESSAGE_BUFFER_TYPE
+                    || read->eBufferType == WINHTTP_WEB_SOCKET_BINARY_MESSAGE_BUFFER_TYPE) // never sent by the relay
+                    message.clear();
             }
-            if (message.size() > 1024 * 1024)
-                return fail ("Relay message too large");
         }
     }
 
-    Callbacks callbacks;
-    std::recursive_mutex callbackMutex;
-    std::mutex handleMutex;
-    std::atomic<bool> closed { false };
-    std::atomic<bool> connected { false };
+    const Callbacks callbacks;
+    std::thread worker;
+
+    // Used by the worker thread only.
     HINTERNET session = nullptr;
     HINTERNET connection = nullptr;
     HINTERNET request = nullptr;
     HINTERNET websocket = nullptr;
+    std::vector<char> receiveBuffer = std::vector<char> (64 * 1024);
+    DWORD unusedSize = 0; // asynchronous results arrive in onStatus() instead
+    WINHTTP_WEB_SOCKET_BUFFER_TYPE unusedType {};
+    std::string message; // received so far
+    std::string sending; // being sent, empty = none
+
+    // Guarded by `mutex`; `changed` is notified on every change.
+    std::mutex mutex;
+    std::condition_variable changed;
+    bool cancelled = false;
+    bool connected = false;
+    std::deque<std::string> outbox;
+    Results results;
+    int watchedHandles = 0;
 };
 } // namespace
 
