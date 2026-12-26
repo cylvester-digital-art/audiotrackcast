@@ -34,7 +34,7 @@ void styleField (juce::TextEditor& editor)
 } // namespace
 
 AudioTrackCastEditor::AudioTrackCastEditor (AudioTrackCastProcessor& p)
-    : AudioProcessorEditor (p), audioTrackCastProcessor (p)
+    : AudioProcessorEditor (p), audioTrackCastProcessor (p), shownRestore (p.getRestoreCount())
 {
     setLookAndFeel (&lookAndFeel);
 
@@ -174,8 +174,28 @@ void AudioTrackCastEditor::applyLanguage()
     repaint();
 }
 
+void AudioTrackCastEditor::showSettings()
+{
+    relayEditor.setText (audioTrackCastProcessor.getServer(), false);
+    passwordEditor.setText (audioTrackCastProcessor.getPassword(), false);
+    portEditor.setText (juce::String (audioTrackCastProcessor.getLocalPort()), false);
+    updateModeControls();
+}
+
+// The DAW may restore settings while the window is open (undo, project or
+// plug-in preset). Without this, a field would write its old text back.
+void AudioTrackCastEditor::showRestoredSettings()
+{
+    if (const int count = audioTrackCastProcessor.getRestoreCount(); count != shownRestore)
+    {
+        shownRestore = count;
+        showSettings();
+    }
+}
+
 void AudioTrackCastEditor::commitServer()
 {
+    showRestoredSettings();
     if (relayEditor.getText().trim() != audioTrackCastProcessor.getServer())
     {
         audioTrackCastProcessor.setServer (relayEditor.getText());
@@ -188,6 +208,7 @@ void AudioTrackCastEditor::commitServer()
 
 void AudioTrackCastEditor::commitPassword()
 {
+    showRestoredSettings();
     if (passwordEditor.getText() != audioTrackCastProcessor.getPassword())
         audioTrackCastProcessor.setPassword (passwordEditor.getText());
     refresh();
@@ -195,6 +216,7 @@ void AudioTrackCastEditor::commitPassword()
 
 void AudioTrackCastEditor::commitPort()
 {
+    showRestoredSettings();
     const int port = portEditor.getText().getIntValue();
     if (port != audioTrackCastProcessor.getLocalPort() && port > 0)
         audioTrackCastProcessor.setLocalPort (port);
@@ -299,6 +321,7 @@ void AudioTrackCastEditor::timerCallback()
 
 void AudioTrackCastEditor::refresh()
 {
+    showRestoredSettings();
     updateAddressList();
 
     // Other windows or the Finder may change the preset files.
@@ -644,19 +667,11 @@ void AudioTrackCastEditor::requestLoad (const audiotrackcast::Preset& preset)
 void AudioTrackCastEditor::loadPreset (const audiotrackcast::Preset& preset)
 {
     audioTrackCastProcessor.applyPreset (preset);
-    syncFieldsFromProcessor();
-    updateModeControls();
+    showSettings();
     updateAddressList (true);
     shownPresetState.clear();
     refresh();
     checkPresetAddress (preset);
-}
-
-void AudioTrackCastEditor::syncFieldsFromProcessor()
-{
-    relayEditor.setText (audioTrackCastProcessor.getServer(), false);
-    passwordEditor.setText (audioTrackCastProcessor.getPassword(), false);
-    portEditor.setText (juce::String (audioTrackCastProcessor.getLocalPort()), false);
 }
 
 // Local mode links contain the computer's address. Printed QR codes only work
