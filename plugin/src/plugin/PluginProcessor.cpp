@@ -31,8 +31,6 @@ AudioTrackCastProcessor::AudioTrackCastProcessor()
 {
     // New instances start in Local mode unless the build has a relay preset.
     localMode = server.isEmpty();
-    lanAddresses = audiotrackcast::findLanAddresses();
-    applyConfig();
     startTimerHz (10);
 }
 
@@ -51,6 +49,7 @@ bool AudioTrackCastProcessor::isBusesLayoutSupported (const BusesLayout& layouts
 void AudioTrackCastProcessor::prepareToPlay (double sampleRate, int)
 {
     engine.prepare (sampleRate);
+    active = true; // the timer starts the stream
 }
 
 void AudioTrackCastProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
@@ -70,6 +69,9 @@ void AudioTrackCastProcessor::processBlock (juce::AudioBuffer<float>& buffer, ju
 // applied from the message thread instead.
 void AudioTrackCastProcessor::timerCallback()
 {
+    if (! active)
+        return;
+
     // Network addresses change when Wi-Fi switches; look again every 2 s.
     if (--ticksUntilAddressRefresh <= 0)
     {
@@ -81,6 +83,9 @@ void AudioTrackCastProcessor::timerCallback()
 
 void AudioTrackCastProcessor::applyConfig()
 {
+    if (! active)
+        return;
+
     audiotrackcast::StreamEngine::Config config;
     config.transmit = parameters.getRawParameterValue ("transmit")->load() > 0.5f;
     const auto index = juce::jlimit (0, (int) std::size (bitrates) - 1,
@@ -228,6 +233,8 @@ void AudioTrackCastProcessor::setStateInformation (const void* data, int sizeInB
 
 juce::AudioProcessorEditor* AudioTrackCastProcessor::createEditor()
 {
+    active = true;
+    timerCallback(); // so the window opens with the link
     return new AudioTrackCastEditor (*this);
 }
 

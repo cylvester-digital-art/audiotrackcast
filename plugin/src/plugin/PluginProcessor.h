@@ -7,6 +7,8 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <atomic>
+
 // Pass-through effect: audio is left untouched; a copy is streamed to phones.
 class AudioTrackCastProcessor : public juce::AudioProcessor,
                                 private juce::Timer
@@ -107,6 +109,10 @@ private:
     int localPort = 47800;
     juce::String localAddress;
     juce::String presetName;
+
+    // Set once the DAW uses the plugin (or opens its window). Before that, as
+    // in a plugin scan, it does not touch the network.
+    std::atomic<bool> active { false };
 
     std::vector<audiotrackcast::LanAddress> lanAddresses;
 
