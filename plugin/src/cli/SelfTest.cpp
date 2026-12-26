@@ -364,20 +364,30 @@ bool relayTest()
     Broadcaster broadcaster;
 
     std::atomic<bool> sending { true };
+    std::atomic<int> sent { 0 };
     std::thread audio ([&] {
         const uint8_t packet[] { 0xfc, 0xff, 0xfe }; // an Opus frame of silence
         for (double time = 0.0; sending; time += 0.02)
         {
             broadcaster.sendAudio (packet, sizeof (packet), time);
+            ++sent;
             std::this_thread::sleep_for (20ms);
         }
     });
     auto playing = [&] { return broadcaster.getStatus().listenersConnected == 1; };
     auto online = [&] { return broadcaster.getStatus().state == State::Online; };
+    // Counts packets instead of time: CI machines can be slow.
+    auto sendTen = [&] {
+        const int before = sent;
+        return eventually (10s, [&] { return sent >= before + 10; });
+    };
     auto audioArrives = [&] {
         const int before = relay.packets;
-        std::this_thread::sleep_for (300ms);
-        return relay.packets > before + 5;
+        return sendTen() && eventually (2s, [&] { return relay.packets >= before + 8; });
+    };
+    auto audioStopped = [&] {
+        const int before = relay.packets;
+        return sendTen() && relay.packets == before;
     };
 
     broadcaster.startRelay (relay.url, 128000);
@@ -402,7 +412,7 @@ bool relayTest()
     broadcaster.stop();
     const bool quick = std::chrono::steady_clock::now() - start < 500ms;
     std::this_thread::sleep_for (200ms);
-    ok &= check ("relay stop", quick && broadcaster.getStatus().listenersJoined == 0 && ! audioArrives());
+    ok &= check ("relay stop", quick && broadcaster.getStatus().listenersJoined == 0 && audioStopped());
 
     sending = false;
     audio.join();
