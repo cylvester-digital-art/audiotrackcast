@@ -198,7 +198,7 @@ target_link_libraries(AudioTrackCast
 # audiotrackcast-cli: streams a quiet stereo test tone (440 Hz left, 660 Hz right)
 # or an audio file through the same engine as the plugin, without a DAW.
 juce_add_console_app(AudioTrackCastCli PRODUCT_NAME "audiotrackcast-cli")
-target_sources(AudioTrackCastCli PRIVATE ${AUDIOTRACKCAST_CORE_SOURCES} src/cli/Main.cpp)
+target_sources(AudioTrackCastCli PRIVATE ${AUDIOTRACKCAST_CORE_SOURCES} src/cli/Main.cpp src/cli/SelfTest.cpp)
 target_include_directories(AudioTrackCastCli PRIVATE src)
 target_compile_definitions(AudioTrackCastCli PUBLIC ${AUDIOTRACKCAST_DEFINITIONS})
 target_link_libraries(AudioTrackCastCli
