@@ -26,6 +26,41 @@ bool check (const char* name, bool ok)
     return ok;
 }
 
+// An audience scanning the QR code at once: every phone loads the page and
+// keeps its connection open, as browsers do. Nobody may have to wait for that.
+bool audienceTest()
+{
+    const auto id = listenIdForKey (generatePublishKey());
+    Broadcaster broadcaster;
+    broadcaster.startLocal (id, 47910, true, 128000);
+    const int port = broadcaster.getStatus().localPort;
+    const auto page = "/l/" + id.toStdString();
+
+    constexpr int phones = 100;
+    std::vector<std::unique_ptr<httplib::Client>> clients;
+    for (int i = 0; i < phones; ++i)
+    {
+        clients.push_back (std::make_unique<httplib::Client> ("127.0.0.1", port));
+        clients.back()->set_keep_alive (true);
+    }
+
+    std::atomic<int> loaded { 0 };
+    const auto start = std::chrono::steady_clock::now();
+    std::vector<std::thread> threads;
+    for (auto& client : clients)
+        threads.emplace_back ([&] {
+            const auto first = client->Get (page);
+            const auto second = client->Get ("/listen.js");
+            if (first && first->status == 200 && second && second->status == 200)
+                ++loaded;
+        });
+    for (auto& thread : threads)
+        thread.join();
+    const std::chrono::duration<double> elapsed = std::chrono::steady_clock::now() - start;
+    std::cout << phones << " phones loaded the page in " << elapsed.count() << " s\n";
+    return check ("local audience", loaded == phones && elapsed.count() < 3.0);
+}
+
 // Runs the Local mode web server and connects a WebRTC listener to it over
 // loopback, like a phone would (minus the browser).
 bool localModeTest()
@@ -179,5 +214,6 @@ int selfTest()
               << "connect code: " << (codeOk ? "ok" : "FAILED") << "\n";
     const bool presetOk = presetTest();
     const bool localOk = localModeTest();
-    return id == "sHAUd-vlpW0nbiqTD1AO4Q" && keyOk && urlOk && codeOk && presetOk && localOk ? 0 : 1;
+    const bool audienceOk = audienceTest();
+    return id == "sHAUd-vlpW0nbiqTD1AO4Q" && keyOk && urlOk && codeOk && presetOk && localOk && audienceOk ? 0 : 1;
 }
