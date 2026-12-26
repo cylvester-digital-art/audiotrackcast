@@ -3,12 +3,51 @@
 
 #include <opus.h>
 
+#include <cmath>
+
 namespace audiotrackcast
 {
 namespace
 {
 constexpr int stagingCapacity = 16384;  // input samples per channel
+constexpr int maxChunk = stagingCapacity / 2;
 constexpr int interpolatorMargin = 64;  // keep a few input samples ahead of the resampler
+
+// Kaiser-windowed sinc low-pass: flat to 20 kHz (where Opus stops anyway),
+// 80 dB down from 28 kHz, which is what would alias to below 20 kHz.
+std::vector<float> designLowPass (double inputRate)
+{
+    constexpr double passband = 20000.0, stopband = 28000.0, attenuationDb = 80.0;
+    const double beta = 0.1102 * (attenuationDb - 8.7);
+    const int half = (int) std::ceil ((attenuationDb - 7.95) / (14.36 * (stopband - passband) / inputRate) / 2.0);
+
+    // Modified Bessel function I0 (std::cyl_bessel_i is missing in libc++).
+    auto bessel = [] (double x) {
+        double sum = 1.0, term = 1.0;
+        for (int k = 1; term > sum * 1.0e-12; ++k)
+        {
+            term *= (x / (2.0 * k)) * (x / (2.0 * k));
+            sum += term;
+        }
+        return sum;
+    };
+
+    const double cutoff = (passband + stopband) / inputRate; // relative to Nyquist
+    std::vector<double> taps;
+    double total = 0.0;
+    for (int n = -half; n <= half; ++n)
+    {
+        const double x = juce::MathConstants<double>::pi * cutoff * n;
+        const double position = (double) n / half;
+        taps.push_back ((n == 0 ? 1.0 : std::sin (x) / x) * bessel (beta * std::sqrt (1.0 - position * position)));
+        total += taps.back();
+    }
+
+    std::vector<float> result;
+    for (const double tap : taps)
+        result.push_back ((float) (tap / total)); // unity gain at DC
+    return result;
+}
 } // namespace
 
 OpusStreamEncoder::OpusStreamEncoder()
@@ -49,6 +88,7 @@ void OpusStreamEncoder::setInputSampleRate (double rate)
     if (rate <= 0.0)
         return;
     inputRate = rate;
+    lowPass = rate > sampleRate + 0.5 ? designLowPass (rate) : std::vector<float>();
     reset();
 }
 
@@ -56,6 +96,8 @@ void OpusStreamEncoder::reset()
 {
     for (auto& interpolator : interpolators)
         interpolator.reset();
+    for (auto& buffer : filterInput)
+        buffer.assign (lowPass.empty() ? 0 : lowPass.size() - 1 + (size_t) maxChunk, 0.0f);
     stagingCount = 0;
     frameCount = 0;
     opus_encoder_ctl (encoder, OPUS_RESET_STATE);
@@ -64,39 +106,21 @@ void OpusStreamEncoder::reset()
 void OpusStreamEncoder::push (const float* left, const float* right, int numSamples)
 {
     // Feed in chunks that always fit the staging buffer.
-    while (numSamples > 0)
+    for (int offset = 0; offset < numSamples; offset += maxChunk)
     {
-        const int chunk = juce::jmin (numSamples, stagingCapacity / 2);
-        appendResampled (left, right, chunk);
-        left += chunk;
-        right += chunk;
-        numSamples -= chunk;
+        const float* inputs[channels] = { left + offset, right + offset };
+        const int count = juce::jmin (numSamples - offset, maxChunk);
+        if (std::abs (inputRate - sampleRate) < 0.5)
+            appendToFrame (inputs, count);
+        else
+            appendResampled (inputs, count);
     }
 }
 
-void OpusStreamEncoder::appendResampled (const float* left, const float* right, int numSamples)
+void OpusStreamEncoder::appendResampled (const float* const* inputs, int numSamples)
 {
-    const float* inputs[channels] = { left, right };
-
-    if (std::abs (inputRate - sampleRate) < 0.5)
-    {
-        // No resampling needed: copy straight into the frame.
-        int offset = 0;
-        while (offset < numSamples)
-        {
-            const int count = juce::jmin (numSamples - offset, frameSize - frameCount);
-            for (int i = 0; i < count; ++i)
-                for (int ch = 0; ch < channels; ++ch)
-                    frame[(size_t) ((frameCount + i) * channels + ch)] = inputs[ch][offset + i];
-            frameCount += count;
-            offset += count;
-            encodeReadyFrames();
-        }
-        return;
-    }
-
     for (int ch = 0; ch < channels; ++ch)
-        std::copy (inputs[ch], inputs[ch] + numSamples, staging[ch].begin() + stagingCount);
+        stage (ch, inputs[ch], numSamples);
     stagingCount += numSamples;
 
     const double ratio = inputRate / sampleRate;
@@ -112,24 +136,48 @@ void OpusStreamEncoder::appendResampled (const float* left, const float* right, 
         std::move (staging[ch].begin() + consumed, staging[ch].begin() + stagingCount, staging[ch].begin());
     stagingCount -= consumed;
 
-    int offset = 0;
-    while (offset < numOut)
+    const float* outputs[channels] = { resampled[0].data(), resampled[1].data() };
+    appendToFrame (outputs, numOut);
+}
+
+// Copies one channel to the end of its staging buffer, low-passed if needed.
+void OpusStreamEncoder::stage (int channel, const float* input, int numSamples)
+{
+    float* output = staging[channel].data() + stagingCount;
+    if (lowPass.empty())
     {
-        const int count = juce::jmin (numOut - offset, frameSize - frameCount);
+        std::copy_n (input, numSamples, output);
+        return;
+    }
+
+    auto& history = filterInput[channel];
+    const auto overlap = lowPass.size() - 1;
+    std::copy_n (input, numSamples, history.begin() + (std::ptrdiff_t) overlap);
+
+    std::fill_n (output, numSamples, 0.0f);
+    for (size_t tap = 0; tap < lowPass.size(); ++tap)
+        juce::FloatVectorOperations::addWithMultiply (output, history.data() + tap, lowPass[tap], numSamples);
+
+    std::copy_n (history.begin() + numSamples, overlap, history.begin());
+}
+
+void OpusStreamEncoder::appendToFrame (const float* const* samples, int numSamples)
+{
+    for (int offset = 0; offset < numSamples;)
+    {
+        const int count = juce::jmin (numSamples - offset, frameSize - frameCount);
         for (int i = 0; i < count; ++i)
             for (int ch = 0; ch < channels; ++ch)
-                frame[(size_t) ((frameCount + i) * channels + ch)] = resampled[ch][(size_t) (offset + i)];
+                frame[(size_t) ((frameCount + i) * channels + ch)] = samples[ch][offset + i];
         frameCount += count;
         offset += count;
-        encodeReadyFrames();
+        if (frameCount == frameSize)
+            encodeFrame();
     }
 }
 
-void OpusStreamEncoder::encodeReadyFrames()
+void OpusStreamEncoder::encodeFrame()
 {
-    if (frameCount < frameSize)
-        return;
-
     const auto bytes = opus_encode_float (encoder, frame.data(), frameSize, packet.data(), (opus_int32) packet.size());
     frameCount = 0;
     if (bytes > 0 && onPacket)

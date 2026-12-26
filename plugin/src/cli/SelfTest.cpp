@@ -5,13 +5,16 @@
 
 #include "SelfTest.h"
 
+#include "core/OpusStreamEncoder.h"
 #include "core/Preset.h"
 #include "core/StreamEngine.h"
 #include "core/StreamKey.h"
 
+#include <opus.h>
 #include <rtc/rtc.hpp>
 
 #include <chrono>
+#include <cmath>
 #include <future>
 #include <iostream>
 #include <thread>
@@ -23,6 +26,60 @@ namespace
 bool check (const char* name, bool ok)
 {
     std::cout << name << ": " << (ok ? "ok" : "FAILED") << "\n" << std::flush;
+    return ok;
+}
+
+// Encodes a full-scale tone at a host rate, decodes it like a phone would and
+// returns the level in dB at a frequency of the result.
+double levelAfterCodec (double hostRate, double toneHz, double measuredHz)
+{
+    int error = 0;
+    std::unique_ptr<OpusDecoder, void (*) (OpusDecoder*)> decoder (opus_decoder_create (48000, 2, &error), opus_decoder_destroy);
+    std::vector<float> decoded;
+
+    OpusStreamEncoder encoder;
+    encoder.setBitrate (256000);
+    encoder.setInputSampleRate (hostRate);
+    encoder.setPacketCallback ([&] (const uint8_t* data, size_t size) {
+        float pcm[OpusStreamEncoder::frameSize * 2];
+        const int frames = opus_decode_float (decoder.get(), data, (opus_int32) size, pcm, OpusStreamEncoder::frameSize, 0);
+        for (int i = 0; i < frames; ++i)
+            decoded.push_back (pcm[2 * i]);
+    });
+
+    std::vector<float> tone ((size_t) hostRate); // one second
+    for (size_t i = 0; i < tone.size(); ++i)
+        tone[i] = 0.9f * (float) std::sin (juce::MathConstants<double>::twoPi * toneHz * (double) i / hostRate);
+    for (size_t i = 0; i < tone.size(); i += 512) // DAW-sized blocks
+        encoder.push (tone.data() + i, tone.data() + i, (int) juce::jmin ((size_t) 512, tone.size() - i));
+
+    // Hann-windowed DFT bin over half a second, after the codec has settled.
+    constexpr size_t start = 12000, length = 24000;
+    if (decoded.size() < start + length)
+        return 0.0;
+    double re = 0.0, im = 0.0;
+    for (size_t i = 0; i < length; ++i)
+    {
+        const double window = 0.5 - 0.5 * std::cos (juce::MathConstants<double>::twoPi * (double) i / length);
+        const double phase = juce::MathConstants<double>::twoPi * measuredHz * (double) i / 48000.0;
+        re += window * decoded[start + i] * std::cos (phase);
+        im += window * decoded[start + i] * std::sin (phase);
+    }
+    return juce::Decibels::gainToDecibels (4.0 * std::sqrt (re * re + im * im) / length / 0.9, -120.0);
+}
+
+bool sampleRateTest()
+{
+    bool ok = true;
+    for (const double rate : { 44100.0, 48000.0, 88200.0, 96000.0, 192000.0 })
+        for (const double tone : { 1000.0, 15000.0 })
+            ok &= check (("tone " + juce::String (tone / 1000.0) + " kHz at " + juce::String (rate / 1000.0) + " kHz").toRawUTF8(),
+                         std::abs (levelAfterCodec (rate, tone, tone)) < 1.0);
+
+    // 30 kHz cannot be carried; it must vanish, not come back as 18 kHz.
+    for (const double rate : { 88200.0, 96000.0, 192000.0 })
+        ok &= check (("no aliasing at " + juce::String (rate / 1000.0) + " kHz").toRawUTF8(),
+                     levelAfterCodec (rate, 30000.0, 18000.0) < -60.0);
     return ok;
 }
 
@@ -213,7 +270,8 @@ int selfTest()
               << "publish url: " << (urlOk ? "ok" : "FAILED") << "\n"
               << "connect code: " << (codeOk ? "ok" : "FAILED") << "\n";
     const bool presetOk = presetTest();
+    const bool ratesOk = sampleRateTest();
     const bool localOk = localModeTest();
     const bool audienceOk = audienceTest();
-    return id == "sHAUd-vlpW0nbiqTD1AO4Q" && keyOk && urlOk && codeOk && presetOk && localOk && audienceOk ? 0 : 1;
+    return id == "sHAUd-vlpW0nbiqTD1AO4Q" && keyOk && urlOk && codeOk && presetOk && ratesOk && localOk && audienceOk ? 0 : 1;
 }
