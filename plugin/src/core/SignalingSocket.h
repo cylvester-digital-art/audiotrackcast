@@ -14,7 +14,8 @@ namespace audiotrackcast
 // certificate against the Windows certificate store).
 //
 // Callbacks run on an internal thread. After close() returns, no callback
-// runs any more; close() may be called from inside a callback.
+// runs any more and that thread is done, so close() must not be called from
+// inside a callback, nor while holding a lock that a callback takes.
 class SignalingSocket
 {
 public:
@@ -33,7 +34,6 @@ public:
     // Starts connecting to ws:// or wss:// url. Failures arrive as onError + onClosed.
     virtual void open (const std::string& url) = 0;
     virtual bool send (const std::string& text) = 0;
-    virtual bool isOpen() const = 0;
     virtual void close() = 0;
 };
 } // namespace audiotrackcast

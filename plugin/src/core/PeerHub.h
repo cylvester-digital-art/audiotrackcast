@@ -32,8 +32,10 @@ public:
     // local session cannot bring listeners back.
     uint64_t reset();
 
-    // Internet mode (trickle ICE): creates a peer for `id`, replacing any
-    // previous one, and sends its offer and candidates through `signal`.
+    // Internet mode (trickle ICE): creates a peer for `id` and sends its offer
+    // and candidates through `signal`. If the listener is already connected,
+    // that connection keeps playing until the new one is open, and stays if
+    // the listener does not take the offer.
     // iceServers: JSON list in browser RTCIceServer format.
     void addPeer (uint64_t epoch, const std::string& id, const juce::var& iceServers, int bitrate, SignalFn signal);
 

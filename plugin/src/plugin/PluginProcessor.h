@@ -7,6 +7,8 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
+#include <atomic>
+
 // Pass-through effect: audio is left untouched; a copy is streamed to phones.
 class AudioTrackCastProcessor : public juce::AudioProcessor,
                                 private juce::Timer
@@ -39,23 +41,39 @@ public:
     void getStateInformation (juce::MemoryBlock& destData) override;
     void setStateInformation (const void* data, int sizeInBytes) override;
 
+    // Saved with the DAW project, so the link (and its QR code) stays the same.
+    struct Settings
+    {
+        juce::String key; // publish key
+        juce::String server;
+        juce::String password;
+        bool localMode = true;
+        int localPort = 47800;
+        juce::String localAddress; // empty = automatic
+        juce::String presetName;   // last saved or loaded here
+    };
+    Settings getSettings() const; // any thread
+
+    // Grows whenever the DAW restores saved settings.
+    int getRestoreCount() const { return restoreCount; }
+
     // For the editor (message thread).
     juce::AudioProcessorValueTreeState& getParameters() { return parameters; }
     juce::String getListenUrl() const;
 
     // Local mode: phones on this computer's network connect to the plugin
     // directly. Internet mode: phones connect through the relay.
-    bool isLocalMode() const { return localMode; }
+    bool isLocalMode() const { return getSettings().localMode; }
     void setLocalMode (bool shouldBeLocal);
-    int getLocalPort() const { return localPort; }
+    int getLocalPort() const { return getSettings().localPort; }
     void setLocalPort (int port);
-    juce::String getLocalAddress() const { return localAddress; } // empty = automatic
+    juce::String getLocalAddress() const { return getSettings().localAddress; }
     void setLocalAddress (const juce::String& address);
     const std::vector<audiotrackcast::LanAddress>& getLanAddresses() const { return lanAddresses; }
     juce::String getEffectiveAddress() const; // the address the link uses
 
-    juce::String getServer() const { return server; }
-    juce::String getPassword() const { return password; }
+    juce::String getServer() const { return getSettings().server; }
+    juce::String getPassword() const { return getSettings().password; }
     void setServer (const juce::String& newServer);
     void setPassword (const juce::String& newPassword);
     void createNewLink();
@@ -63,9 +81,9 @@ public:
     // Presets: the current link and settings under a name, and back.
     audiotrackcast::Preset makePreset (const juce::String& name) const;
     void applyPreset (const audiotrackcast::Preset&);
-    juce::String getKey() const { return key; }
-    juce::String getPresetName() const { return presetName; } // last saved or loaded here
-    void setPresetName (const juce::String& name) { presetName = name; }
+    juce::String getKey() const { return getSettings().key; }
+    juce::String getPresetName() const { return getSettings().presetName; }
+    void setPresetName (const juce::String& name);
 
     // The DAW's name for the track the plugin is on, if the host tells it.
     void updateTrackProperties (const TrackProperties& properties) override;
@@ -94,19 +112,21 @@ private:
 #endif
     void timerCallback() override;
     void applyConfig();
+    template <typename Fn>
+    void changeSettings (Fn&& change);
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
     juce::AudioProcessorValueTreeState parameters;
     audiotrackcast::StreamEngine engine;
 
-    // Saved with the DAW project, so the link (and its QR code) stays the same.
-    juce::String key;
-    juce::String server;
-    juce::String password;
-    bool localMode = true;
-    int localPort = 47800;
-    juce::String localAddress;
-    juce::String presetName;
+    // Hosts may save and restore the state on any thread.
+    juce::CriticalSection settingsLock;
+    Settings settings;
+    std::atomic<int> restoreCount { 0 };
+
+    // Set once the DAW uses the plugin (or opens its window). Before that, as
+    // in a plugin scan, it does not touch the network.
+    std::atomic<bool> active { false };
 
     std::vector<audiotrackcast::LanAddress> lanAddresses;
 

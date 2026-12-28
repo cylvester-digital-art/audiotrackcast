@@ -10,7 +10,8 @@ namespace audiotrackcast
 {
 // Internet mode: the signaling connection to the relay. Reconnects with
 // backoff, and brings listeners announced by the relay into the PeerHub.
-// Audio never passes through the relay.
+// Audio never passes through the relay, so phones that are connected keep
+// playing while the relay is unreachable.
 class RelayLink
 {
 public:

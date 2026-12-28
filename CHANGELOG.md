@@ -6,6 +6,26 @@ User-visible changes to AudioTrackCast. Versions follow
 
 ## Unreleased
 
+Relay owners: update your relay to get the new listener page
+([deploy-cloudflare.md](docs/deploy-cloudflare.md#updating)). Without it,
+phones still restart briefly after a relay dropout. Older and newer plugins
+and relays work together in any combination.
+
+- Internet mode: phones keep playing when the plugin loses the relay or the
+  relay is updated. Before, everyone was cut off for several seconds.
+- Internet mode: the plugin notices within 25 s when its relay connection is
+  dead, for example after a network change, and reconnects.
+- Local mode: many phones can open the page at once. Before, with 30 phones
+  or more, most waited 5 to 25 seconds.
+- Projects above 48 kHz: ultrasonic content no longer turns into audible
+  tones in the stream.
+- Windows: fixed a possible crash when the plugin is removed while it is
+  connected to the relay.
+- The plugin no longer uses the network during a DAW's plug-in scan, only
+  once a track uses it or its window is open.
+- Fixed a possible crash when a DAW saves or loads a project in the
+  background, and the plugin window overwriting restored settings.
+
 ## 0.2.1 (2026-12-20)
 
 Plug-in update only. The relay is unchanged (still 0.2.0); relay owners

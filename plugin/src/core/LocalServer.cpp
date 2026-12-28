@@ -145,7 +145,13 @@ struct LocalPublisher::Server
         http.set_payload_max_length (64 * 1024);
         http.set_read_timeout (5, 0);
         http.set_write_timeout (5, 0);
-        http.set_keep_alive_max_count (20);
+        // A connection occupies a server thread for as long as it is open, and
+        // browsers keep idle ones open for reuse. When an audience scans the
+        // QR code at once, those would block everybody else, so: one request
+        // per connection, and little patience with connections that send none.
+        http.set_keep_alive_max_count (1);
+        http.set_keep_alive_timeout (1);
+        http.new_task_queue = [] { return new httplib::ThreadPool (8, 64); };
         addRoutes();
 
         const int first = juce::jlimit (1024, 65535, requestedPort);
