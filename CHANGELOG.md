@@ -6,6 +6,8 @@ User-visible changes to AudioTrackCast. Versions follow
 
 ## Unreleased
 
+## 0.2.2 (2026-12-28)
+
 Relay owners: update your relay to get the new listener page
 ([deploy-cloudflare.md](docs/deploy-cloudflare.md#updating)). Without it,
 phones still restart briefly after a relay dropout. Older and newer plugins
